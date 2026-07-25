@@ -248,6 +248,38 @@
     pointer-events: none;
 }
 
+.track-point-popup-container .leaflet-popup-content {
+    margin: 14px;
+    min-width: 220px;
+    max-width: 312px;
+}
+
+.track-point-popup h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+}
+
+.track-point-popup-description {
+    margin-bottom: 10px;
+    line-height: 1.45;
+}
+
+.track-point-popup-data {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    margin: 0;
+}
+
+.track-point-popup-data dt {
+    font-weight: bold;
+}
+
+.track-point-popup-data dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
 .leaflet-control-tracklist .button-minimize {
     float: right;
 

@@ -23,7 +23,11 @@ Segment.write = function (obj, pbf) {
 var Waypoint = self.Waypoint = {};
 
 Waypoint.read = function (pbf, end) {
-    return pbf.readFields(Waypoint._readField, {lat: 0, lon: 0, name: "", iconUrl: "", iconScale: 0}, end);
+    return pbf.readFields(
+        Waypoint._readField,
+        {lat: 0, lon: 0, name: "", iconUrl: "", iconScale: 0, description: "", extendedDataJson: ""},
+        end
+    );
 };
 Waypoint._readField = function (tag, obj, pbf) {
     if (tag === 1) obj.lat = pbf.readSVarint();
@@ -31,6 +35,8 @@ Waypoint._readField = function (tag, obj, pbf) {
     else if (tag === 3) obj.name = pbf.readString();
     else if (tag === 4) obj.iconUrl = pbf.readString();
     else if (tag === 5) obj.iconScale = pbf.readFloat();
+    else if (tag === 6) obj.description = pbf.readString();
+    else if (tag === 7) obj.extendedDataJson = pbf.readString();
 };
 Waypoint.write = function (obj, pbf) {
     if (obj.lat) pbf.writeSVarintField(1, obj.lat);
@@ -38,6 +44,8 @@ Waypoint.write = function (obj, pbf) {
     if (obj.name) pbf.writeStringField(3, obj.name);
     if (obj.iconUrl) pbf.writeStringField(4, obj.iconUrl);
     if (obj.iconScale) pbf.writeFloatField(5, obj.iconScale);
+    if (obj.description) pbf.writeStringField(6, obj.description);
+    if (obj.extendedDataJson) pbf.writeStringField(7, obj.extendedDataJson);
 };
 
 // Waypoints ========================================

@@ -11,6 +11,8 @@ message Waypoint {
     string name = 3;
     string icon_url = 4;
     float icon_scale = 5;
+    string description = 6;
+    string extended_data_json = 7;
 }
 
 message Waypoints {
@@ -35,4 +37,3 @@ message TrackView {
     View view = 1;
     Track track = 2;
 }
-

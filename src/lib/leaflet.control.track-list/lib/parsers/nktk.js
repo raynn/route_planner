@@ -135,6 +135,8 @@ function saveNktk(segments, name, color, measureTicksShown, waypoints, trackHidd
                 lon: Math.round(waypoint.latlng.lng * arcUnit) - midLon,
                 iconUrl: waypoint.iconUrl,
                 iconScale: waypoint.iconScale,
+                description: waypoint.description,
+                extendedDataJson: waypoint.extendedData?.length ? JSON.stringify(waypoint.extendedData) : undefined,
             });
         }
         track.waypoints.waypoints = packedWaypoints;
@@ -295,6 +297,16 @@ function parseNktkProtobuf(s) {
             if (waypoint.iconUrl) {
                 point.iconUrl = waypoint.iconUrl;
                 point.iconScale = waypoint.iconScale || 1;
+            }
+            if (waypoint.description) {
+                point.description = waypoint.description;
+            }
+            if (waypoint.extendedDataJson) {
+                try {
+                    point.extendedData = JSON.parse(waypoint.extendedDataJson);
+                } catch (e) {
+                    point.extendedData = [];
+                }
             }
             waypoints.push(point);
         }

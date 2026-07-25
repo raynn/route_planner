@@ -1,5 +1,6 @@
 import L from 'leaflet';
 import ko from 'knockout';
+import escapeHtml from 'escape-html';
 import Contextmenu from '~/lib/contextmenu';
 import '~/lib/knockout.component.progress/progress';
 import '~/lib/knockout.binding.element';
@@ -37,6 +38,29 @@ const TRACKLIST_TRACK_COLORS = ['#77f', '#f95', '#0ff', '#f77', '#f7f', '#ee5'];
 
 function getMarkerMaxSize(zoom) {
     return Math.min(28, Math.max(8, 8 * 1.3 ** (zoom - 7)));
+}
+
+function formatPopupText(value) {
+    return escapeHtml(value.replace(/<br\s*\/?>/giu, '\n').replace(/<[^>]+>/gu, ''))
+        .replace(/\n/gu, '<br>');
+}
+
+function formatExtendedDataValue(name, value) {
+    if (name === 'source_url' && /^https?:\/\//iu.test(value)) {
+        const url = escapeHtml(value);
+        return `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+    }
+    return formatPopupText(value);
+}
+
+function formatPointPopup(marker) {
+    const description = marker.description
+        ? `<div class="track-point-popup-description">${formatPopupText(marker.description)}</div>`
+        : '';
+    const extendedData = (marker.extendedData || []).map(({name, value}) => `
+        <dt>${escapeHtml(name)}</dt><dd>${formatExtendedDataValue(name, value)}</dd>`).join('');
+    const details = extendedData ? `<dl class="track-point-popup-data">${extendedData}</dl>` : '';
+    return `<div class="track-point-popup"><h3>${escapeHtml(marker.label)}</h3>${description}${details}</div>`;
 }
 
 const TrackSegment = L.MeasuredLine.extend({
@@ -262,7 +286,8 @@ L.Control.TrackList = L.Control.extend({
                 cluster: true,
                 clusterMaxZoom: 8,
             }).addTo(map);
-            this._markerLayer.on('markerclick markercontextmenu', this.onMarkerClick, this);
+            this._markerLayer.on('markerclick', this.onMarkerClick, this);
+            this._markerLayer.on('markercontextmenu', this.onMarkerContextMenu, this);
             this._markerLayer.on('markerenter', this.onMarkerEnter, this);
             this._markerLayer.on('markerleave', this.onMarkerLeave, this);
             map.on('resize', this._setAdaptiveHeight, this);
@@ -1454,6 +1479,8 @@ L.Control.TrackList = L.Control.extend({
                 _parentTrack: track,
                 iconUrl: srcPoint.iconUrl,
                 iconScale: srcPoint.iconScale,
+                description: srcPoint.description,
+                extendedData: srcPoint.extendedData,
             };
             this.setMarkerIcon(marker);
             this.setMarkerLabel(marker, srcPoint.name);
@@ -1463,6 +1490,17 @@ L.Control.TrackList = L.Control.extend({
         },
 
         onMarkerClick: function(e) {
+            if (e.marker.isCluster) {
+                this._map.setView(e.marker.latlng, this._map.getZoom() + 2);
+                return;
+            }
+            L.popup({maxWidth: 340, className: 'track-point-popup-container'})
+                .setLatLng(e.marker.latlng)
+                .setContent(formatPointPopup(e.marker))
+                .openOn(this._map);
+        },
+
+        onMarkerContextMenu: function(e) {
             if (e.marker.isCluster) {
                 this._map.setView(e.marker.latlng, this._map.getZoom() + 2);
                 return;

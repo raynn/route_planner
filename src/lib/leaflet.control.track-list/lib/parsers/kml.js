@@ -68,6 +68,34 @@ function getPointIcon(placemark, styles, resolveIconUrl) {
     return iconStyle || null;
 }
 
+function decodeKmlText(node) {
+    const text = xmlGetNodeText(node) || '';
+    try {
+        return utf8_decode(text);
+    } catch (e) {
+        return text;
+    }
+}
+
+function getExtendedData(placemark) {
+    const extendedData = placemark.getElementsByTagName('ExtendedData')[0];
+    if (!extendedData) {
+        return [];
+    }
+    const fields = [];
+    const dataElements = [...extendedData.getElementsByTagName('Data'),
+        ...extendedData.getElementsByTagName('SimpleData')];
+    for (const data of dataElements) {
+        const name = data.getAttribute('name');
+        const displayName = data.getElementsByTagName('displayName')[0];
+        const value = data.getElementsByTagName('value')[0] || data;
+        if (name) {
+            fields.push({name: decodeKmlText(displayName) || name, value: decodeKmlText(value)});
+        }
+    }
+    return fields;
+}
+
 function parseKml(txt, name, resolveIconUrl = (url) => url) {
     var error;
     function getLinestringPoints(coordinates_element) {
@@ -134,18 +162,16 @@ function parseKml(txt, name, resolveIconUrl = (url) => url) {
             name = '';
             const nameTags = placemarks[i].getElementsByTagName('name');
             if (nameTags[0]) {
-                try {
-                    name = xmlGetNodeText(nameTags[0]);
-                    name = utf8_decode(name);
-                } catch (e) {
-                    error = 'CORRUPT';
-                }
+                name = decodeKmlText(nameTags[0]);
             }
             const icon = getPointIcon(placemarks[i], styles, resolveIconUrl);
+            const description = placemarks[i].getElementsByTagName('description')[0];
             const point = {
                 name: name,
                 lat: lat,
                 lng: lng,
+                description: description ? decodeKmlText(description) : '',
+                extendedData: getExtendedData(placemarks[i]),
             };
             if (icon) {
                 point.iconUrl = icon.url;
