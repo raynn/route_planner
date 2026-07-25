@@ -9,6 +9,8 @@ message Waypoint {
     sint32 lat = 1;
     sint32 lon = 2;
     string name = 3;
+    string icon_url = 4;
+    float icon_scale = 5;
 }
 
 message Waypoints {
@@ -33,5 +35,4 @@ message TrackView {
     View view = 1;
     Track track = 2;
 }
-
 

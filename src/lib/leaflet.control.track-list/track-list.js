@@ -35,6 +35,10 @@ import {polylineHasSelfIntersections} from '~/lib/polyline-selfintersects';
 
 const TRACKLIST_TRACK_COLORS = ['#77f', '#f95', '#0ff', '#f77', '#f7f', '#ee5'];
 
+function getMarkerMaxSize(zoom) {
+    return Math.min(28, Math.max(8, 8 * 1.3 ** (zoom - 7)));
+}
+
 const TrackSegment = L.MeasuredLine.extend({
     includes: L.Polyline.EditMixin,
 
@@ -254,7 +258,9 @@ L.Control.TrackList = L.Control.extend({
                 print: true,
                 scaleDependent: true,
                 zIndex: 1000,
-                printTransparent: true
+                printTransparent: true,
+                cluster: true,
+                clusterMaxZoom: 8,
             }).addTo(map);
             this._markerLayer.on('markerclick markercontextmenu', this.onMarkerClick, this);
             this._markerLayer.on('markerenter', this.onMarkerEnter, this);
@@ -1420,13 +1426,18 @@ L.Control.TrackList = L.Control.extend({
 
         setMarkerIcon: function(marker) {
             if (marker.iconUrl) {
-                marker.icon = {url: marker.iconUrl, scale: marker.iconScale, maxSize: 28};
+                marker.icon = (_, zoom) => ({
+                    url: marker.iconUrl,
+                    scale: marker.iconScale,
+                    maxSize: getMarkerMaxSize(zoom),
+                });
                 return;
             }
             var symbol = 'marker',
                 colorInd = marker._parentTrack.color() + 1,
                 className = 'symbol-' + symbol + '-' + colorInd;
-            marker.icon = iconFromBackgroundImage('track-waypoint ' + className);
+            const icon = iconFromBackgroundImage('track-waypoint ' + className);
+            marker.icon = (_, zoom) => ({...icon, maxSize: getMarkerMaxSize(zoom)});
         },
 
         setMarkerLabel: function(marker, label) {
@@ -1452,6 +1463,10 @@ L.Control.TrackList = L.Control.extend({
         },
 
         onMarkerClick: function(e) {
+            if (e.marker.isCluster) {
+                this._map.setView(e.marker.latlng, this._map.getZoom() + 2);
+                return;
+            }
             new Contextmenu([
                     {text: e.marker.label, header: true},
                     '-',
@@ -1464,10 +1479,16 @@ L.Control.TrackList = L.Control.extend({
         },
 
         onMarkerEnter: function(e) {
+            if (e.marker.isCluster) {
+                return;
+            }
             e.marker._parentTrack.hover(true);
         },
 
         onMarkerLeave: function(e) {
+            if (e.marker.isCluster) {
+                return;
+            }
             e.marker._parentTrack.hover(false);
         },
 

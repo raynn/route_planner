@@ -23,17 +23,21 @@ Segment.write = function (obj, pbf) {
 var Waypoint = self.Waypoint = {};
 
 Waypoint.read = function (pbf, end) {
-    return pbf.readFields(Waypoint._readField, {lat: 0, lon: 0, name: ""}, end);
+    return pbf.readFields(Waypoint._readField, {lat: 0, lon: 0, name: "", iconUrl: "", iconScale: 0}, end);
 };
 Waypoint._readField = function (tag, obj, pbf) {
     if (tag === 1) obj.lat = pbf.readSVarint();
     else if (tag === 2) obj.lon = pbf.readSVarint();
     else if (tag === 3) obj.name = pbf.readString();
+    else if (tag === 4) obj.iconUrl = pbf.readString();
+    else if (tag === 5) obj.iconScale = pbf.readFloat();
 };
 Waypoint.write = function (obj, pbf) {
     if (obj.lat) pbf.writeSVarintField(1, obj.lat);
     if (obj.lon) pbf.writeSVarintField(2, obj.lon);
     if (obj.name) pbf.writeStringField(3, obj.name);
+    if (obj.iconUrl) pbf.writeStringField(4, obj.iconUrl);
+    if (obj.iconScale) pbf.writeFloatField(5, obj.iconScale);
 };
 
 // Waypoints ========================================

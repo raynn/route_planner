@@ -64,6 +64,9 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
             updateWhenZooming: !L.Browser.mobile,
             iconsOpacity: 1,
             labelShadowWidth: 1,
+            cluster: false,
+            clusterMaxZoom: 8,
+            clusterSize: 56,
         },
 
         initialize: function(markers, options) {
@@ -73,6 +76,8 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
             this._iconPositions = {};
             this._labelPositions = {};
             this._labelPositionsZoom = null;
+            this._clusterMarkersByZoom = new Map();
+            this._clusterIcons = new Map();
             this.addMarkers(markers);
             this._images = {};
             this._tileQueue = [];
@@ -84,6 +89,7 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
         addMarkers: function(markers) {
             if (markers) {
                 this.rtree.load(markers);
+                this._clusterMarkersByZoom.clear();
                 this.resetLabels();
                 setTimeout(() => this.redraw(), 0);
             }
@@ -92,6 +98,7 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
         addMarker: function(marker) {
             // FIXME: adding existing marker must be be noop
             this.rtree.insert(marker);
+            this._clusterMarkersByZoom.clear();
             this.resetLabels();
             setTimeout(() => this.redraw(), 0);
         },
@@ -102,6 +109,7 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
 
         removeMarkers: function(markers) {
             markers.forEach((marker) => this.rtree.remove(marker));
+            this._clusterMarkersByZoom.clear();
             this.resetLabels();
             setTimeout(() => this.redraw(), 0);
         },
@@ -123,6 +131,64 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
 
         getMarkers: function() {
             return this.rtree.all();
+        },
+
+        getClusterIcon: function(count) {
+            const label = count > 999 ? '999+' : String(count);
+            if (!this._clusterIcons.has(label)) {
+                const size = 34;
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"
+                    viewBox="0 0 ${size} ${size}">
+                    <circle cx="17" cy="17" r="15" fill="#386d0b" stroke="#fff" stroke-width="2"/>
+                    <text x="17" y="21" text-anchor="middle" font-family="Arial, sans-serif"
+                        font-size="11" font-weight="bold" fill="#fff">${label}</text>
+                </svg>`;
+                this._clusterIcons.set(label, {
+                    url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+                    center: [size / 2, size / 2],
+                });
+            }
+            return this._clusterIcons.get(label);
+        },
+
+        getMarkersForZoom: function(zoom) {
+            if (!this.options.cluster || zoom > this.options.clusterMaxZoom) {
+                return this.rtree.all();
+            }
+            if (this._clusterMarkersByZoom.has(zoom)) {
+                return this._clusterMarkersByZoom.get(zoom);
+            }
+            const clusters = new Map();
+            for (const marker of this.rtree.all()) {
+                const point = this._map.project(marker.latlng, zoom);
+                const x = Math.floor(point.x / this.options.clusterSize);
+                const y = Math.floor(point.y / this.options.clusterSize);
+                const key = `${x}:${y}`;
+                let cluster = clusters.get(key);
+                if (!cluster) {
+                    cluster = {markers: [], lat: 0, lng: 0};
+                    clusters.set(key, cluster);
+                }
+                cluster.markers.push(marker);
+                cluster.lat += marker.latlng.lat;
+                cluster.lng += marker.latlng.lng;
+            }
+            const markers = [];
+            for (const cluster of clusters.values()) {
+                if (cluster.markers.length === 1) {
+                    markers.push(cluster.markers[0]);
+                    continue;
+                }
+                markers.push({
+                    latlng: L.latLng(cluster.lat / cluster.markers.length, cluster.lng / cluster.markers.length),
+                    icon: this.getClusterIcon(cluster.markers.length),
+                    tooltip: `${cluster.markers.length} points`,
+                    isCluster: true,
+                    markers: cluster.markers,
+                });
+            }
+            this._clusterMarkersByZoom.set(zoom, markers);
+            return markers;
         },
 
         findLabelPosition: function(iconCenter, iconSize, textWidth, textHeight, pixelExtents) {
@@ -207,6 +273,7 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
                     this._map.unproject(L.point(tileW - labelsHorPad, tileS + labelsHorPad), zoom),
                     this._map.unproject(L.point(tileE + labelsHorPad, tileN - labelsVertPad), zoom)
                 );
+            const markers = this.getMarkersForZoom(zoom);
             const
                 iconUrls = [],
                 markerJobs = {};
@@ -214,23 +281,23 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
             // used only to preload icons
             const pointsForMarkers = [];
             for (let shift of [-360, 0, 360]) {
-                pointsForMarkers.push(...this.rtree.search({
-                    minX: iconsBounds.getWest() + shift,
-                    minY: iconsBounds.getSouth(),
-                    maxX: iconsBounds.getEast() + shift,
-                    maxY: iconsBounds.getNorth()
-                }));
+                pointsForMarkers.push(...markers.filter((marker) =>
+                    marker.latlng.lng >= iconsBounds.getWest() + shift &&
+                    marker.latlng.lng <= iconsBounds.getEast() + shift &&
+                    marker.latlng.lat >= iconsBounds.getSouth() &&
+                    marker.latlng.lat <= iconsBounds.getNorth()
+                ));
             }
 
             // used to place labels
             const pointsForLabels = [];
             for (let shift of [-360, 0, 360]) {
-                pointsForLabels.push(...this.rtree.search({
-                    minX: labelsBounds.getWest() + shift,
-                    minY: labelsBounds.getSouth(),
-                    maxX: labelsBounds.getEast() + shift,
-                    maxY: labelsBounds.getNorth()
-                }));
+                pointsForLabels.push(...markers.filter((marker) =>
+                    marker.latlng.lng >= labelsBounds.getWest() + shift &&
+                    marker.latlng.lng <= labelsBounds.getEast() + shift &&
+                    marker.latlng.lat >= labelsBounds.getSouth() &&
+                    marker.latlng.lat <= labelsBounds.getNorth()
+                ));
             }
             const tileMidLongitude = this._map.unproject([(tileE + tileW) / 2, tileN], zoom);
 
@@ -242,7 +309,7 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
                 const p = this._map.project(latlng, zoom);
                 let icon = marker.icon;
                 if (typeof icon === 'function') {
-                    icon = icon(marker);
+                    icon = icon(marker, zoom);
                 }
                 iconUrls.push(icon.url);
                 let markerId = L.stamp(marker);
