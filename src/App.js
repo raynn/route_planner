@@ -34,6 +34,7 @@ import * as logging from '~/lib/logging';
 import safeLocalStorage from '~/lib/safe-localstorage';
 import {ExternalMaps} from '~/lib/leaflet.control.external-maps';
 import {SearchControl} from '~/lib/leaflet.control.search';
+import {RoutePlanner} from '~/lib/leaflet.control.route-planner';
 import '~/lib/leaflet.placemark';
 import '~/vendored/mapbbcode/FunctionButton';
 import Contextmenu from '~/lib/contextmenu';
@@ -179,6 +180,9 @@ function setUp() { // eslint-disable-line complexity
             notify(customMessage);
         }
     }).addTo(map);
+
+    new RoutePlanner({position: 'topleft'}).addTo(map);
+
     let {valid: validPositionInHash} = map.validateState(hashState.getState('m'));
     map.enableHashState('m', [config.defaultZoom, ...config.defaultLocation]);
 
