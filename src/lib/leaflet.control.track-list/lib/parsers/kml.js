@@ -1,10 +1,74 @@
 import {decode as utf8_decode} from 'utf8';
 import {xmlGetNodeText} from './xmlUtils';
 import stripBom from '~/lib/stripBom';
-import JSUnzip from '~/vendored/github.com/augustl/js-unzip/js-unzip';
 import jsInflate from './jsInflate';
 
-function parseKml(txt, name) {
+function getIconStyle(style, resolveIconUrl) {
+    const iconStyle = style.getElementsByTagName('IconStyle')[0];
+    if (!iconStyle) {
+        return null;
+    }
+    const href = iconStyle.getElementsByTagName('href')[0];
+    if (!href) {
+        return null;
+    }
+    const url = xmlGetNodeText(href).trim();
+    if (!url) {
+        return null;
+    }
+    const scaleElement = iconStyle.getElementsByTagName('scale')[0];
+    const scale = scaleElement ? Number(xmlGetNodeText(scaleElement)) : 1;
+    return {url: resolveIconUrl(url), scale: Number.isFinite(scale) && scale > 0 ? scale : 1};
+}
+
+function getKmlStyles(dom, resolveIconUrl) {
+    const styles = new Map();
+    for (const style of dom.getElementsByTagName('Style')) {
+        const id = style.getAttribute('id');
+        const iconStyle = getIconStyle(style, resolveIconUrl);
+        if (id && iconStyle) {
+            styles.set(`#${id}`, iconStyle);
+        }
+    }
+    for (const styleMap of dom.getElementsByTagName('StyleMap')) {
+        const id = styleMap.getAttribute('id');
+        const normalPair = Array.from(styleMap.getElementsByTagName('Pair')).find((pair) =>
+            xmlGetNodeText(pair.getElementsByTagName('key')[0]).trim() === 'normal'
+        );
+        const styleUrl = normalPair && normalPair.getElementsByTagName('styleUrl')[0];
+        if (id && styleUrl) {
+            styles.set(`#${id}`, xmlGetNodeText(styleUrl).trim());
+        }
+    }
+    return styles;
+}
+
+function getPointIcon(placemark, styles, resolveIconUrl) {
+    const inlineStyle = placemark.getElementsByTagName('Style')[0];
+    let iconStyle = inlineStyle && getIconStyle(inlineStyle, resolveIconUrl);
+    if (iconStyle) {
+        return iconStyle;
+    }
+    const styleUrl = placemark.getElementsByTagName('styleUrl')[0];
+    let styleRef = styleUrl && xmlGetNodeText(styleUrl).trim();
+    const visited = new Set();
+    while (styleRef && !visited.has(styleRef)) {
+        visited.add(styleRef);
+        const style = styles.get(styleRef);
+        if (!style) {
+            return null;
+        }
+        if (typeof style === 'string') {
+            styleRef = style;
+        } else {
+            iconStyle = style;
+            break;
+        }
+    }
+    return iconStyle || null;
+}
+
+function parseKml(txt, name, resolveIconUrl = (url) => url) {
     var error;
     function getLinestringPoints(coordinates_element) {
         // convert multiline text value of tag to single line
@@ -44,6 +108,7 @@ function parseKml(txt, name) {
     function getPoints(dom) {
         var points = [],
             placemarks, i, coord, name, lat, lng, pointObjs;
+        const styles = getKmlStyles(dom, resolveIconUrl);
         placemarks = dom.getElementsByTagName('Placemark');
         for (i = 0; i < placemarks.length; i++) {
             pointObjs = placemarks[i].getElementsByTagName('Point');
@@ -76,12 +141,17 @@ function parseKml(txt, name) {
                     error = 'CORRUPT';
                 }
             }
-            points.push({
-                    name: name,
-                    lat: lat,
-                    lng: lng
-                }
-            );
+            const icon = getPointIcon(placemarks[i], styles, resolveIconUrl);
+            const point = {
+                name: name,
+                lat: lat,
+                lng: lng,
+            };
+            if (icon) {
+                point.iconUrl = icon.url;
+                point.iconScale = icon.scale;
+            }
+            points.push(point);
         }
         return points;
     }
@@ -123,11 +193,88 @@ function parseKml(txt, name) {
     return [{name: name, tracks: [...getLinestrings(dom), ...getTracks(dom)], points: getPoints(dom), error: error}];
 }
 
+function unpackKmzEntry(entry) {
+    if (entry.compressionMethod === 0) {
+        return entry.data;
+    }
+    if (entry.compressionMethod === 8) {
+        return jsInflate(entry.data, entry.uncompressedSize);
+    }
+    return null;
+}
+
+function getImageMimeType(filename) {
+    const extension = filename.split('.').pop().toLowerCase();
+    return {
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        gif: 'image/gif',
+        webp: 'image/webp',
+    }[extension] || null;
+}
+
+function getZipUint16(data, offset) {
+    return data.charCodeAt(offset) | (data.charCodeAt(offset + 1) << 8);
+}
+
+function getZipUint32(data, offset) {
+    return (data.charCodeAt(offset) |
+        (data.charCodeAt(offset + 1) << 8) |
+        (data.charCodeAt(offset + 2) << 16) |
+        (data.charCodeAt(offset + 3) << 24)) >>> 0;
+}
+
+function readKmzEntries(data) {
+    const endOfCentralDirectory = 0x06054b50;
+    let endOffset = -1;
+    for (let offset = data.length - 22; offset >= Math.max(0, data.length - 65557); offset--) {
+        if (getZipUint32(data, offset) === endOfCentralDirectory) {
+            endOffset = offset;
+            break;
+        }
+    }
+    if (endOffset === -1) {
+        throw new Error('Invalid zip file');
+    }
+    const entriesCount = getZipUint16(data, endOffset + 10);
+    let centralDirectoryOffset = getZipUint32(data, endOffset + 16);
+    const entries = [];
+    for (let entryIndex = 0; entryIndex < entriesCount; entryIndex++) {
+        if (getZipUint32(data, centralDirectoryOffset) !== 0x02014b50) {
+            throw new Error('Invalid central directory entry');
+        }
+        const flags = getZipUint16(data, centralDirectoryOffset + 8);
+        const compressionMethod = getZipUint16(data, centralDirectoryOffset + 10);
+        const compressedSize = getZipUint32(data, centralDirectoryOffset + 20);
+        const uncompressedSize = getZipUint32(data, centralDirectoryOffset + 24);
+        const fileNameLength = getZipUint16(data, centralDirectoryOffset + 28);
+        const extraLength = getZipUint16(data, centralDirectoryOffset + 30);
+        const commentLength = getZipUint16(data, centralDirectoryOffset + 32);
+        const localHeaderOffset = getZipUint32(data, centralDirectoryOffset + 42);
+        const fileName = data.substr(centralDirectoryOffset + 46, fileNameLength);
+        if (getZipUint32(data, localHeaderOffset) !== 0x04034b50) {
+            throw new Error('Invalid local file header');
+        }
+        const localFileNameLength = getZipUint16(data, localHeaderOffset + 26);
+        const localExtraLength = getZipUint16(data, localHeaderOffset + 28);
+        const contentOffset = localHeaderOffset + 30 + localFileNameLength + localExtraLength;
+        entries.push({
+            fileName: flags & 0x0800 ? utf8_decode(fileName) : fileName,
+            compressionMethod,
+            uncompressedSize,
+            data: data.substr(contentOffset, compressedSize),
+        });
+        centralDirectoryOffset += 46 + fileNameLength + extraLength + commentLength;
+    }
+    return entries;
+}
+
 function parseKmz(txt, name) {
     var uncompressed;
-    let unzipper;
+    let entries;
     try {
-        unzipper = new JSUnzip(txt);
+        entries = readKmzEntries(txt);
     } catch (e) {
         return null;
     }
@@ -136,17 +283,10 @@ function parseKmz(txt, name) {
         geodata,
         error;
     var hasDocKml = false;
-    if (!unzipper.isZipFile()) {
-        return null;
-    }
-    try {
-        unzipper.readEntries();
-    } catch (e) {
-        return null;
-    }
+    const icons = new Map();
     var i, entry;
-    for (i = 0; i < unzipper.entries.length; i++) {
-        entry = unzipper.entries[i];
+    for (i = 0; i < entries.length; i++) {
+        entry = entries[i];
         if (entry.fileName === 'doc.kml') {
             hasDocKml = true;
             break;
@@ -156,17 +296,26 @@ function parseKmz(txt, name) {
         return null;
     }
 
-    for (i = 0; i < unzipper.entries.length; i++) {
-        entry = unzipper.entries[i];
+    for (entry of entries) {
+        const mimeType = getImageMimeType(entry.fileName);
+        if (!mimeType) {
+            continue;
+        }
+        const image = unpackKmzEntry(entry);
+        if (image === null) {
+            return null;
+        }
+        icons.set(entry.fileName, `data:${mimeType};base64,${btoa(image)}`);
+    }
+
+    for (i = 0; i < entries.length; i++) {
+        entry = entries[i];
         if (entry.fileName.match(/\.kml$/iu)) {
-            if (entry.compressionMethod === 0) {
-                uncompressed = entry.data;
-            } else if (entry.compressionMethod === 8) {
-                uncompressed = jsInflate(entry.data, entry.uncompressedSize);
-            } else {
+            uncompressed = unpackKmzEntry(entry);
+            if (uncompressed === null) {
                 return null;
             }
-            geodata = parseKml(uncompressed, 'dummmy');
+            geodata = parseKml(uncompressed, 'dummmy', (url) => icons.get(url) || url);
             if (geodata) {
                 error = error || geodata[0].error;
                 tracks.push(...geodata[0].tracks);

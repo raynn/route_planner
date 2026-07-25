@@ -265,11 +265,15 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
             for (let [markerId, job] of Object.entries(markerJobs)) {
                 let img = this._images[job.icon.url];
                 job.img = img;
-                const imgW = Math.round(img.width * this.options.iconScale);
-                const imgH = Math.round(img.height * this.options.iconScale);
+                const baseIconScale = this.options.iconScale * (job.icon.scale ?? 1);
+                const maxIconSize = job.icon.maxSize ?? Infinity;
+                const iconScale = Math.min(baseIconScale, maxIconSize / Math.max(img.width, img.height));
+                const imgW = Math.round(img.width * iconScale);
+                const imgH = Math.round(img.height * iconScale);
+                const iconCenter = job.icon.center ?? [img.width / 2, img.height / 2];
                 if (!(markerId in this._iconPositions)) {
-                    let x = job.projectedXY.x - job.icon.center[0] * this.options.iconScale;
-                    let y = job.projectedXY.y - job.icon.center[1] * this.options.iconScale;
+                    let x = job.projectedXY.x - iconCenter[0] * iconScale;
+                    let y = job.projectedXY.y - iconCenter[1] * iconScale;
                     x = Math.round(x);
                     y = Math.round(y);
                     this._iconPositions[markerId] = [x, y];
@@ -293,7 +297,7 @@ L.Layer.CanvasMarkers = L.GridLayer.extend({
                 if (typeof label === 'function') {
                     label = label(job.marker, zoom);
                 }
-                if (label) {
+                if (label && marker.labelVisible !== false) {
                     job.label = label;
                     if (!(markerId in this._labelPositions)) {
                         const textWidth = ctx.measureText(label).width;

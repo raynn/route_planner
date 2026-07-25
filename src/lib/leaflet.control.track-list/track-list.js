@@ -1419,6 +1419,10 @@ L.Control.TrackList = L.Control.extend({
         },
 
         setMarkerIcon: function(marker) {
+            if (marker.iconUrl) {
+                marker.icon = {url: marker.iconUrl, scale: marker.iconScale, maxSize: 28};
+                return;
+            }
             var symbol = 'marker',
                 colorInd = marker._parentTrack.color() + 1,
                 className = 'symbol-' + symbol + '-' + colorInd;
@@ -1427,12 +1431,18 @@ L.Control.TrackList = L.Control.extend({
 
         setMarkerLabel: function(marker, label) {
             marker.label = label;
+            marker.tooltip = label;
+            // Point names remain available for the context menu and export,
+            // but are shown on the map only when the marker is hovered.
+            marker.labelVisible = false;
         },
 
         addPoint: function(track, srcPoint) {
             var marker = {
                 latlng: L.latLng([srcPoint.lat, srcPoint.lng]),
                 _parentTrack: track,
+                iconUrl: srcPoint.iconUrl,
+                iconScale: srcPoint.iconScale,
             };
             this.setMarkerIcon(marker);
             this.setMarkerLabel(marker, srcPoint.name);
