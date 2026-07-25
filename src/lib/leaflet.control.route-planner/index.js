@@ -3,11 +3,45 @@ import L from 'leaflet';
 import Contextmenu from '~/lib/contextmenu';
 import './style.css';
 
-const ROUTING_URLS = {
-    driving: 'https://routing.openstreetmap.de/routed-car/route/v1/driving',
-    cycling: 'https://routing.openstreetmap.de/routed-bike/route/v1/driving',
-    walking: 'https://routing.openstreetmap.de/routed-foot/route/v1/driving',
+const ROUTING_URL = 'https://valhalla1.openstreetmap.de/route';
+const PROFILES = {
+    driving: 'auto',
+    cycling: 'bicycle',
+    motorcycle: 'motorcycle',
+    walking: 'pedestrian',
 };
+
+function decodePolyline(shape) {
+    const coordinates = [];
+    let index = 0;
+    let lat = 0;
+    let lng = 0;
+
+    while (index < shape.length) {
+        let value = 0;
+        let shift = 0;
+        let byte;
+        do {
+            byte = shape.charCodeAt(index) - 63;
+            index += 1;
+            value |= (byte & 0x1f) << shift;
+            shift += 5;
+        } while (byte >= 0x20);
+        lat += value & 1 ? ~(value >> 1) : value >> 1;
+
+        value = 0;
+        shift = 0;
+        do {
+            byte = shape.charCodeAt(index) - 63;
+            index += 1;
+            value |= (byte & 0x1f) << shift;
+            shift += 5;
+        } while (byte >= 0x20);
+        lng += value & 1 ? ~(value >> 1) : value >> 1;
+        coordinates.push([lng / 1e6, lat / 1e6]);
+    }
+    return coordinates;
+}
 
 function formatCoordinate(latlng) {
     return `${latlng.lat.toFixed(6)}, ${latlng.lng.toFixed(6)}`;
@@ -36,6 +70,8 @@ const RoutePlanner = L.Control.extend({
     initialize: function (options) {
         L.Control.prototype.initialize.call(this, options);
         this._profile = 'driving';
+        this._avoidTolls = false;
+        this._avoidUnpaved = false;
         this._routeLayer = L.geoJSON(null, {
             style: {color: '#1a73e8', weight: 6, opacity: 0.9},
         });
@@ -65,9 +101,14 @@ const RoutePlanner = L.Control.extend({
                 <select class="route-planner-profile" aria-label="Mode of transportation">
                     <option value="driving">Car</option>
                     <option value="cycling">Bike</option>
+                    <option value="motorcycle">Motorcycle</option>
                     <option value="walking">Foot</option>
                 </select>
             </label>
+            <div class="route-planner-avoid-options">
+                <label><input type="checkbox" class="route-planner-avoid-tolls"/> Avoid toll roads</label>
+                <label><input type="checkbox" class="route-planner-avoid-unpaved"/> Avoid unpaved roads</label>
+            </div>
             <div class="route-planner-actions">
                 <button type="button" class="route-planner-swap" title="Swap start and destination">⇅ Swap</button>
                 <button type="button" class="route-planner-clear">Clear</button>
@@ -78,12 +119,17 @@ const RoutePlanner = L.Control.extend({
         this._fromButton = this._container.querySelector('[data-point="from"]');
         this._toButton = this._container.querySelector('[data-point="to"]');
         this._profileSelect = this._container.querySelector('.route-planner-profile');
+        this._avoidTollsInput = this._container.querySelector('.route-planner-avoid-tolls');
+        this._avoidUnpavedInput = this._container.querySelector('.route-planner-avoid-unpaved');
         this._container.querySelector('.route-planner-close').addEventListener('click', this.hide.bind(this));
         this._container.querySelector('.route-planner-clear').addEventListener('click', this.clear.bind(this));
         this._container.querySelector('.route-planner-swap').addEventListener('click', this.swap.bind(this));
         this._fromButton.addEventListener('click', this.pickPoint.bind(this, 'from'));
         this._toButton.addEventListener('click', this.pickPoint.bind(this, 'to'));
-        this._profileSelect.addEventListener('change', this.onProfileChange.bind(this));
+        this._profileSelect.addEventListener('change', this.onRoutingOptionsChange.bind(this));
+        this._avoidTollsInput.addEventListener('change', this.onRoutingOptionsChange.bind(this));
+        this._avoidUnpavedInput.addEventListener('change', this.onRoutingOptionsChange.bind(this));
+        this.updateAvoidOptions();
 
         L.DomEvent.disableClickPropagation(this._container);
         L.DomEvent.disableScrollPropagation(this._container);
@@ -115,11 +161,20 @@ const RoutePlanner = L.Control.extend({
         this.setPoint(e.point, e.latlng, e.label);
     },
 
-    onProfileChange: function () {
+    onRoutingOptionsChange: function () {
         this._profile = this._profileSelect.value;
+        this._avoidTolls = this._avoidTollsInput.checked;
+        this._avoidUnpaved = this._avoidUnpavedInput.checked;
+        this.updateAvoidOptions();
         if (this._from && this._to) {
             this.buildRoute();
         }
+    },
+
+    updateAvoidOptions: function () {
+        const available = this._profile === 'driving' || this._profile === 'motorcycle';
+        this._avoidTollsInput.disabled = !available;
+        this._avoidUnpavedInput.disabled = !available;
     },
 
     pickPoint: function (point) {
@@ -190,20 +245,48 @@ const RoutePlanner = L.Control.extend({
         const from = this._from;
         const to = this._to;
         const profile = this._profile;
-        const coordinates = `${from.lng},${from.lat};${to.lng},${to.lat}`;
-        const url = `${ROUTING_URLS[profile]}/${coordinates}`;
+        const costing = PROFILES[profile];
+        const costingOptions = {};
+        if (profile === 'driving') {
+            costingOptions.auto = {
+                use_tolls: this._avoidTolls ? 0 : 0.5, // eslint-disable-line camelcase
+                exclude_unpaved: this._avoidUnpaved, // eslint-disable-line camelcase
+            };
+        } else if (profile === 'motorcycle') {
+            costingOptions.motorcycle = {
+                use_tolls: this._avoidTolls ? 0 : 0.5, // eslint-disable-line camelcase
+                use_trails: this._avoidUnpaved ? 0 : 0.5, // eslint-disable-line camelcase
+            };
+        }
+        const request = {
+            locations: [
+                {lat: from.lat, lon: from.lng},
+                {lat: to.lat, lon: to.lng},
+            ],
+            costing,
+            costing_options: costingOptions, // eslint-disable-line camelcase
+            units: 'kilometers',
+        };
         try {
-            const response = await fetch(`${url}?overview=full&geometries=geojson`, {
+            const response = await fetch(`${ROUTING_URL}?json=${encodeURIComponent(JSON.stringify(request))}`, {
                 signal: this._request.signal,
             });
             if (!response.ok) {
                 throw new Error(`Routing service returned ${response.status}`);
             }
             const data = await response.json();
-            if (!data.routes?.length || this._from !== from || this._to !== to || this._profile !== profile) {
+            if (!data.trip?.legs?.length || this._from !== from || this._to !== to || this._profile !== profile) {
                 throw new Error('No route found');
             }
-            const route = data.routes[0];
+            const coordinates = data.trip.legs.flatMap((leg, index) => {
+                const points = decodePolyline(leg.shape);
+                return index === 0 ? points : points.slice(1);
+            });
+            const route = {
+                duration: data.trip.summary.time,
+                distance: data.trip.summary.length * 1000,
+                geometry: {type: 'LineString', coordinates},
+            };
             this._routeLayer.addData({type: 'Feature', geometry: route.geometry});
             this._status.textContent = `${formatDuration(route.duration)} · ${formatDistance(route.distance)}`;
             this._map.fitBounds(this._routeLayer.getBounds(), {padding: [40, 40], maxZoom: 15});

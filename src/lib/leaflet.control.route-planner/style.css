@@ -107,6 +107,18 @@
     font: inherit;
 }
 
+.route-planner-avoid-options {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 12px;
+    color: #3c4043;
+}
+
+.route-planner-avoid-options label:has(input:disabled) {
+    color: #9aa0a6;
+}
+
 .route-planner-actions {
     display: flex;
     gap: 8px;
