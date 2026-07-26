@@ -4,6 +4,7 @@ import Contextmenu from '~/lib/contextmenu';
 import './style.css';
 
 const ROUTING_URL = 'https://valhalla1.openstreetmap.de/route';
+const DEFAULT_ROUTE_COLOR = '#1a73e8';
 const PROFILES = {
     driving: 'auto',
     cycling: 'bicycle',
@@ -63,6 +64,8 @@ function formatDuration(seconds) {
 }
 
 const RoutePlanner = L.Control.extend({
+    includes: L.Mixin.Events,
+
     options: {
         position: 'topleft',
     },
@@ -73,10 +76,13 @@ const RoutePlanner = L.Control.extend({
         this._avoidTolls = false;
         this._avoidUnpaved = false;
         this._routeLayer = L.geoJSON(null, {
-            style: {color: '#1a73e8', weight: 6, opacity: 0.9},
+            style: {color: DEFAULT_ROUTE_COLOR, weight: 6, opacity: 0.9},
         });
         this._markers = L.layerGroup();
         this._viaPoints = [];
+        this._viaPointDetails = [];
+        this._route = null;
+        this._editingRouteId = null;
     },
 
     onAdd: function (map) {
@@ -92,6 +98,7 @@ const RoutePlanner = L.Control.extend({
                     <span class="route-planner-point-icon">A</span>
                     <button type="button" class="route-planner-place" data-point="from">Choose a starting point</button>
                 </div>
+                <div class="route-planner-via-points"></div>
                 <div class="route-planner-point route-planner-point-to">
                     <span class="route-planner-point-icon">B</span>
                     <button type="button" class="route-planner-place" data-point="to">Choose a destination</button>
@@ -113,18 +120,22 @@ const RoutePlanner = L.Control.extend({
             <div class="route-planner-actions">
                 <button type="button" class="route-planner-swap" title="Swap start and destination">⇅ Swap</button>
                 <button type="button" class="route-planner-clear">Clear</button>
+                <button type="button" class="route-planner-save" disabled>Save route</button>
             </div>
             <p class="route-planner-status">Right-click a point on the map to set the route.</p>
         `;
         this._status = this._container.querySelector('.route-planner-status');
         this._fromButton = this._container.querySelector('[data-point="from"]');
         this._toButton = this._container.querySelector('[data-point="to"]');
+        this._viaPointsContainer = this._container.querySelector('.route-planner-via-points');
         this._profileSelect = this._container.querySelector('.route-planner-profile');
         this._avoidTollsInput = this._container.querySelector('.route-planner-avoid-tolls');
         this._avoidUnpavedInput = this._container.querySelector('.route-planner-avoid-unpaved');
+        this._saveButton = this._container.querySelector('.route-planner-save');
         this._container.querySelector('.route-planner-close').addEventListener('click', this.hide.bind(this));
         this._container.querySelector('.route-planner-clear').addEventListener('click', this.clear.bind(this));
         this._container.querySelector('.route-planner-swap').addEventListener('click', this.swap.bind(this));
+        this._saveButton.addEventListener('click', this.saveRoute.bind(this));
         this._fromButton.addEventListener('click', this.pickPoint.bind(this, 'from'));
         this._toButton.addEventListener('click', this.pickPoint.bind(this, 'to'));
         this._profileSelect.addEventListener('change', this.onRoutingOptionsChange.bind(this));
@@ -149,6 +160,7 @@ const RoutePlanner = L.Control.extend({
         map.off('routeplanner:setpoint', this.onRoutePlannerPointSelect, this);
         this._routeLayer.off('mousedown', this.startViaPointDrag, this);
         this.stopViaPointDrag();
+        this.stopViaPointListDrag();
         map.removeLayer(this._routeLayer);
         map.removeLayer(this._markers);
     },
@@ -163,12 +175,17 @@ const RoutePlanner = L.Control.extend({
             new Contextmenu([
                 {text: 'Route from', callback: () => this.setPoint('from', e.latlng)},
                 {text: 'Route to', callback: () => this.setPoint('to', e.latlng)},
+                {text: 'Route via', callback: () => this.addViaPoint(e.latlng)},
             ]).show(e);
         }, 0);
     },
 
     onRoutePlannerPointSelect: function (e) {
-        this.setPoint(e.point, e.latlng, e.label);
+        if (e.point === 'via') {
+            this.addViaPoint(e.latlng, e.label, e.iconUrl, e.iconScale);
+        } else {
+            this.setPoint(e.point, e.latlng, e.label);
+        }
     },
 
     onRoutingOptionsChange: function () {
@@ -214,8 +231,20 @@ const RoutePlanner = L.Control.extend({
             this.buildRoute();
         } else {
             this._routeLayer.clearLayers();
+            this._route = null;
+            this.updateSaveButton();
             this._status.textContent = point === 'from' ? 'Now choose a destination.' : 'Now choose a starting point.';
         }
+    },
+
+    updateSaveButton: function () {
+        this._saveButton.disabled = !this._route;
+        this._saveButton.textContent = this._editingRouteId ? 'Update route' : 'Save route';
+    },
+
+    setRouteColor: function (color) {
+        this._routeLayer.options.style.color = color;
+        this._routeLayer.setStyle({color});
     },
 
     updatePoints: function () {
@@ -223,6 +252,81 @@ const RoutePlanner = L.Control.extend({
             ? this._fromLabel || formatCoordinate(this._from)
             : 'Choose a starting point';
         this._toButton.textContent = this._to ? this._toLabel || formatCoordinate(this._to) : 'Choose a destination';
+        this.updateViaPoints();
+    },
+
+    updateViaPoints: function () {
+        this._viaPointsContainer.innerHTML = '';
+        this._viaPoints.forEach((point, index) => {
+            const details = this._viaPointDetails[index];
+            const row = L.DomUtil.create(
+                'div',
+                'route-planner-point route-planner-point-via',
+                this._viaPointsContainer
+            );
+            row.addEventListener('pointerdown', this.startViaPointListDrag.bind(this, index));
+            const icon = L.DomUtil.create('span', 'route-planner-point-icon', row);
+            if (details?.iconUrl) {
+                icon.classList.add('route-planner-point-icon-image');
+                const image = L.DomUtil.create('img', '', icon);
+                image.src = details.iconUrl;
+                image.alt = '';
+            } else {
+                icon.textContent = index + 1;
+            }
+            const label = L.DomUtil.create('span', 'route-planner-via-label', row);
+            label.textContent = details?.label || formatCoordinate(point);
+            const dragHandle = L.DomUtil.create('span', 'route-planner-drag-handle', row);
+            dragHandle.textContent = '↕';
+        });
+    },
+
+    startViaPointListDrag: function (index, e) {
+        if (e.button !== 0) {
+            return;
+        }
+        e.preventDefault();
+        this._viaPointListDrag = {index, startY: e.clientY};
+        this._onViaPointListDrag = this._onViaPointListDrag || this.dragViaPointList.bind(this);
+        this._onViaPointListDrop = this._onViaPointListDrop || this.finishViaPointListDrag.bind(this);
+        document.addEventListener('pointermove', this._onViaPointListDrag);
+        document.addEventListener('pointerup', this._onViaPointListDrop);
+        document.addEventListener('pointercancel', this._onViaPointListDrop);
+    },
+
+    dragViaPointList: function (e) {
+        if (!this._viaPointListDrag || Math.abs(e.clientY - this._viaPointListDrag.startY) <= 3) {
+            return;
+        }
+        const row = document.elementFromPoint(e.clientX, e.clientY)?.closest('.route-planner-point-via');
+        if (row?.parentElement === this._viaPointsContainer) {
+            this._viaPointListDrag.target = row;
+        }
+    },
+
+    finishViaPointListDrag: function (e) {
+        if (!this._viaPointListDrag) {
+            return;
+        }
+        const {index, target} = this._viaPointListDrag;
+        this.stopViaPointListDrag();
+        if (!target) {
+            return;
+        }
+        const targetIndex = Array.prototype.indexOf.call(this._viaPointsContainer.children, target);
+        const insertAfter = e.clientY > target.getBoundingClientRect().top + target.offsetHeight / 2;
+        let newIndex = targetIndex + (insertAfter ? 1 : 0);
+        if (index < newIndex) {
+            newIndex -= 1;
+        }
+        this.reorderViaPoint(index, newIndex);
+    },
+
+    stopViaPointListDrag: function () {
+        this._viaPointListDrag = null;
+        document.removeEventListener('pointermove', this._onViaPointListDrag);
+        document.removeEventListener('pointerup', this._onViaPointListDrop);
+        document.removeEventListener('pointercancel', this._onViaPointListDrop);
     },
 
     updateMarkers: function () {
@@ -270,13 +374,42 @@ const RoutePlanner = L.Control.extend({
 
     moveViaPoint: function (index, latlng) {
         this._viaPoints[index] = L.latLng(latlng);
+        this.updateViaPoints();
+        this.buildRoute();
+    },
+
+    addViaPoint: function (latlng, label = null, iconUrl = null, iconScale = null) {
+        if (!this._from || !this._to) {
+            this.show();
+            this._status.textContent = 'Choose a starting point and destination first.';
+            return;
+        }
+        this._viaPoints.push(L.latLng(latlng));
+        this._viaPointDetails.push({label, iconUrl, iconScale});
+        this.updateViaPoints();
+        this.updateMarkers();
+        this.buildRoute();
+    },
+
+    reorderViaPoint: function (fromIndex, toIndex) {
+        if (fromIndex === toIndex) {
+            return;
+        }
+        const [point] = this._viaPoints.splice(fromIndex, 1);
+        const [details] = this._viaPointDetails.splice(fromIndex, 1);
+        this._viaPoints.splice(toIndex, 0, point);
+        this._viaPointDetails.splice(toIndex, 0, details);
+        this.updatePoints();
+        this.updateMarkers();
         this.buildRoute();
     },
 
     removeViaPoint: function (index, e) {
         L.DomEvent.stopPropagation(e.originalEvent);
         this._viaPoints.splice(index, 1);
+        this._viaPointDetails.splice(index, 1);
         this.updateMarkers();
+        this.updateViaPoints();
         this.buildRoute();
     },
 
@@ -323,9 +456,52 @@ const RoutePlanner = L.Control.extend({
         if (!dragged) {
             return;
         }
-        this._viaPoints.push(L.latLng(latlng));
+        const index = this.getViaPointInsertIndex(latlng);
+        this._viaPoints.splice(index, 0, L.latLng(latlng));
+        this._viaPointDetails.splice(index, 0, null);
         this.updateMarkers();
+        this.updateViaPoints();
         this.buildRoute();
+    },
+
+    getViaPointInsertIndex: function (latlng) {
+        const position = this.getRoutePosition(latlng);
+        if (position === null) {
+            return this._viaPoints.length;
+        }
+        const positions = this._route?.viaPositions || [];
+        const nextIndex = positions.findIndex((viaPosition) => viaPosition > position);
+        return nextIndex === -1 ? this._viaPoints.length : nextIndex;
+    },
+
+    getRoutePosition: function (latlng) {
+        const coordinates = this._route?.geometry.coordinates;
+        if (!coordinates?.length) {
+            return null;
+        }
+        const point = this._map.project(latlng, 18);
+        let distanceAlongRoute = 0;
+        let closestDistance = Infinity;
+        let closestPosition = null;
+        for (let index = 1; index < coordinates.length; index += 1) {
+            const start = this._map.project([coordinates[index - 1][1], coordinates[index - 1][0]], 18);
+            const end = this._map.project([coordinates[index][1], coordinates[index][0]], 18);
+            const segment = end.subtract(start);
+            const segmentLength = start.distanceTo(end);
+            const segmentLengthSquared = segment.x ** 2 + segment.y ** 2;
+            const projection = point.subtract(start);
+            const factor = segmentLengthSquared
+                ? Math.max(0, Math.min(1, (projection.x * segment.x + projection.y * segment.y) / segmentLengthSquared))
+                : 0;
+            const closestPoint = start.add(segment.multiplyBy(factor));
+            const distance = point.distanceTo(closestPoint);
+            if (distance < closestDistance) {
+                closestDistance = distance;
+                closestPosition = distanceAlongRoute + factor * segmentLength;
+            }
+            distanceAlongRoute += segmentLength;
+        }
+        return closestPosition;
     },
 
     stopViaPointDrag: function () {
@@ -344,6 +520,8 @@ const RoutePlanner = L.Control.extend({
 
     buildRoute: async function () {
         this._routeLayer.clearLayers();
+        this._route = null;
+        this.updateSaveButton();
         this._status.textContent = 'Building route…';
         this._request?.abort();
         this._request = new AbortController();
@@ -392,16 +570,17 @@ const RoutePlanner = L.Control.extend({
             ) {
                 throw new Error('No route found');
             }
-            const coordinates = data.trip.legs.flatMap((leg, index) => {
-                const points = decodePolyline(leg.shape);
-                return index === 0 ? points : points.slice(1);
-            });
+            const legPoints = data.trip.legs.map((leg) => decodePolyline(leg.shape));
+            const coordinates = legPoints.flatMap((points, index) => (index === 0 ? points : points.slice(1)));
             const route = {
                 duration: data.trip.summary.time,
                 distance: data.trip.summary.length * 1000,
                 geometry: {type: 'LineString', coordinates},
+                viaPositions: this.getLegEndPositions(legPoints),
             };
             this._routeLayer.addData({type: 'Feature', geometry: route.geometry});
+            this._route = route;
+            this.updateSaveButton();
             this._status.textContent = `${formatDuration(route.duration)} · ${formatDistance(route.distance)}`;
             this._map.fitBounds(this._routeLayer.getBounds(), {padding: [40, 40], maxZoom: 15});
         } catch (error) {
@@ -409,6 +588,22 @@ const RoutePlanner = L.Control.extend({
                 this._status.textContent = 'Could not build a route. Try different points.';
             }
         }
+    },
+
+    getLegEndPositions: function (legPoints) {
+        let position = 0;
+        const positions = [];
+        legPoints.forEach((points, legIndex) => {
+            for (let index = 1; index < points.length; index += 1) {
+                const start = this._map.project([points[index - 1][1], points[index - 1][0]], 18);
+                const end = this._map.project([points[index][1], points[index][0]], 18);
+                position += start.distanceTo(end);
+            }
+            if (legIndex < legPoints.length - 1) {
+                positions.push(position);
+            }
+        });
+        return positions;
     },
 
     swap: function () {
@@ -424,18 +619,89 @@ const RoutePlanner = L.Control.extend({
         }
     },
 
+    saveRoute: function () {
+        if (!this._route || !this._from || !this._to) {
+            return;
+        }
+        this.fire('save', {
+            route: {
+                id: this._editingRouteId,
+                from: {lat: this._from.lat, lng: this._from.lng, label: this._fromLabel},
+                to: {lat: this._to.lat, lng: this._to.lng, label: this._toLabel},
+                viaPoints: this._viaPoints.map((point, index) => ({
+                    lat: point.lat,
+                    lng: point.lng,
+                    ...(this._viaPointDetails[index] || {}),
+                })),
+                profile: this._profile,
+                avoidTolls: this._avoidTolls,
+                avoidUnpaved: this._avoidUnpaved,
+                geometry: this._route.geometry,
+                duration: this._route.duration,
+                distance: this._route.distance,
+            },
+        });
+    },
+
+    markRouteSaved: function (route) {
+        this._editingRouteId = route.id;
+        this._routeLayer.clearLayers();
+        this.updateSaveButton();
+        this._status.textContent = 'Route saved.';
+    },
+
+    discardSavedRoute: function (routeId) {
+        if (this._editingRouteId === routeId) {
+            this._editingRouteId = null;
+            this.updateSaveButton();
+        }
+    },
+
+    editRoute: function (route) {
+        if (this._editingRouteId && this._editingRouteId !== route.id) {
+            this.fire('editcancelled', {routeId: this._editingRouteId});
+        }
+        this._editingRouteId = route.id;
+        this.setRouteColor(route.color || DEFAULT_ROUTE_COLOR);
+        this._from = L.latLng(route.from);
+        this._to = L.latLng(route.to);
+        this._fromLabel = route.from.label;
+        this._toLabel = route.to.label;
+        this._viaPoints = route.viaPoints.map((point) => L.latLng(point));
+        this._viaPointDetails = route.viaPoints.map(({label, iconUrl, iconScale}) => ({label, iconUrl, iconScale}));
+        this._profile = route.profile;
+        this._avoidTolls = route.avoidTolls;
+        this._avoidUnpaved = route.avoidUnpaved;
+        this._profileSelect.value = this._profile;
+        this._avoidTollsInput.checked = this._avoidTolls;
+        this._avoidUnpavedInput.checked = this._avoidUnpaved;
+        this.updateAvoidOptions();
+        this.updatePoints();
+        this.updateMarkers();
+        this.show();
+        this.buildRoute();
+    },
+
     clear: function () {
         this._request?.abort();
+        if (this._editingRouteId) {
+            this.fire('editcancelled', {routeId: this._editingRouteId});
+        }
         this._from = null;
         this._to = null;
         this._fromLabel = null;
         this._toLabel = null;
         this._viaPoints = [];
+        this._viaPointDetails = [];
+        this.setRouteColor(DEFAULT_ROUTE_COLOR);
+        this._route = null;
+        this._editingRouteId = null;
         this._pickingPoint = null;
         this._map.getContainer().classList.remove('route-planner-picking');
         this._routeLayer.clearLayers();
         this._markers.clearLayers();
         this.updatePoints();
+        this.updateSaveButton();
         this._status.textContent = 'Right-click a point on the map to set the route.';
     },
 

@@ -58,6 +58,18 @@
     border-top: 1px solid #e8eaed;
 }
 
+.route-planner-via-points:not(:empty) {
+    border-top: 1px solid #e8eaed;
+}
+
+.route-planner-via-points:not(:empty) + .route-planner-point {
+    border-top: 1px solid #e8eaed;
+}
+
+.route-planner-via-points .route-planner-point + .route-planner-point {
+    border-top: 1px solid #e8eaed;
+}
+
 .route-planner-point-icon {
     display: inline-flex;
     align-items: center;
@@ -153,6 +165,47 @@
     color: #fff;
     background: #1a73e8;
     font-weight: bold;
+}
+
+.route-planner-point-via .route-planner-point-icon {
+    border: 1px solid #1a73e8;
+    color: #1a73e8;
+    background: #fff;
+}
+
+.route-planner-point-icon-image {
+    overflow: hidden;
+    border: 0 !important;
+}
+
+.route-planner-point-icon-image img {
+    max-width: 100%;
+    max-height: 100%;
+}
+
+.route-planner-via-label {
+    overflow: hidden;
+    flex: 1;
+    color: #3c4043;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.route-planner-point-via {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.route-planner-point-via:active {
+    cursor: grabbing;
+}
+
+.route-planner-drag-handle {
+    padding-left: 8px;
+    color: #9aa0a6;
+    font-size: 18px;
+    line-height: 16px;
 }
 
 .route-planner-marker-via {

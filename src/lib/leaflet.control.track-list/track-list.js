@@ -1600,6 +1600,17 @@ L.Control.TrackList = L.Control.extend({
                                 label: e.marker.label,
                             }),
                     },
+                    {
+                        text: 'Route via',
+                        callback: () =>
+                            this._map.fire('routeplanner:setpoint', {
+                                point: 'via',
+                                latlng: e.marker.latlng,
+                                label: e.marker.label,
+                                iconUrl: e.marker.iconUrl,
+                                iconScale: e.marker.iconScale,
+                            }),
+                    },
                     '-',
                     {text: 'Delete', callback: this.removePoint.bind(this, e.marker)},
                 ]
