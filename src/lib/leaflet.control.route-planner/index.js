@@ -1,6 +1,7 @@
 import L from 'leaflet';
 
 import Contextmenu from '~/lib/contextmenu';
+import {ElevationProfile, calcSamplingInterval} from '~/lib/leaflet.control.elevation-profile';
 import './style.css';
 
 const ROUTING_URL = 'https://valhalla1.openstreetmap.de/route';
@@ -121,6 +122,7 @@ const RoutePlanner = L.Control.extend({
                 <button type="button" class="route-planner-swap" title="Swap start and destination">⇅ Swap</button>
                 <button type="button" class="route-planner-clear">Clear</button>
                 <button type="button" class="route-planner-save" disabled>Save route</button>
+                <button type="button" class="route-planner-elevation" disabled>Show elevation profile</button>
             </div>
             <p class="route-planner-status">Right-click a point on the map to set the route.</p>
         `;
@@ -132,10 +134,12 @@ const RoutePlanner = L.Control.extend({
         this._avoidTollsInput = this._container.querySelector('.route-planner-avoid-tolls');
         this._avoidUnpavedInput = this._container.querySelector('.route-planner-avoid-unpaved');
         this._saveButton = this._container.querySelector('.route-planner-save');
+        this._elevationButton = this._container.querySelector('.route-planner-elevation');
         this._container.querySelector('.route-planner-close').addEventListener('click', this.hide.bind(this));
         this._container.querySelector('.route-planner-clear').addEventListener('click', this.clear.bind(this));
         this._container.querySelector('.route-planner-swap').addEventListener('click', this.swap.bind(this));
         this._saveButton.addEventListener('click', this.saveRoute.bind(this));
+        this._elevationButton.addEventListener('click', RoutePlanner.prototype.toggleElevationProfile.bind(this));
         this._fromButton.addEventListener('click', this.pickPoint.bind(this, 'from'));
         this._toButton.addEventListener('click', this.pickPoint.bind(this, 'to'));
         this._profileSelect.addEventListener('change', this.onRoutingOptionsChange.bind(this));
@@ -161,6 +165,7 @@ const RoutePlanner = L.Control.extend({
         this._routeLayer.off('mousedown', this.startViaPointDrag, this);
         this.stopViaPointDrag();
         this.stopViaPointListDrag();
+        this.hideElevationProfile();
         map.removeLayer(this._routeLayer);
         map.removeLayer(this._markers);
     },
@@ -240,6 +245,47 @@ const RoutePlanner = L.Control.extend({
     updateSaveButton: function () {
         this._saveButton.disabled = !this._route;
         this._saveButton.textContent = this._editingRouteId ? 'Update route' : 'Save route';
+        this._elevationButton.disabled = !this._route;
+        this._elevationButton.textContent = this._elevationControl
+            ? 'Hide elevation profile'
+            : 'Show elevation profile';
+    },
+
+    toggleElevationProfile: function () {
+        if (this._elevationControl) {
+            this.hideElevationProfile();
+        } else {
+            this.showElevationProfile();
+        }
+    },
+
+    showElevationProfile: function () {
+        if (!this._route) {
+            return;
+        }
+        this.hideElevationProfile();
+        const path = this._route.geometry.coordinates.map(([lng, lat]) => L.latLng(lat, lng));
+        const pathLength = path.slice(1).reduce((total, point, index) => total + point.distanceTo(path[index]), 0);
+        const elevationControl = new ElevationProfile(this._map, path, {
+            samplingInterval: calcSamplingInterval(pathLength),
+        });
+        this._elevationControl = elevationControl;
+        elevationControl.once('remove', () => {
+            if (this._elevationControl === elevationControl) {
+                this._elevationControl = null;
+                this.updateSaveButton();
+            }
+        });
+        this.updateSaveButton();
+        this.fire('elevation-shown');
+    },
+
+    hideElevationProfile: function () {
+        if (this._elevationControl) {
+            this._elevationControl.removeFrom(this._map);
+        }
+        this._elevationControl = null;
+        this.updateSaveButton();
     },
 
     setRouteColor: function (color) {
@@ -519,6 +565,7 @@ const RoutePlanner = L.Control.extend({
     },
 
     buildRoute: async function () {
+        this.hideElevationProfile();
         this._routeLayer.clearLayers();
         this._route = null;
         this.updateSaveButton();
@@ -684,6 +731,7 @@ const RoutePlanner = L.Control.extend({
 
     clear: function () {
         this._request?.abort();
+        this.hideElevationProfile();
         if (this._editingRouteId) {
             this.fire('editcancelled', {routeId: this._editingRouteId});
         }
@@ -710,8 +758,7 @@ const RoutePlanner = L.Control.extend({
     },
 
     hide: function () {
-        this._pickingPoint = null;
-        this._map.getContainer().classList.remove('route-planner-picking');
+        this.clear();
         L.DomUtil.removeClass(this._container, 'visible');
     },
 });

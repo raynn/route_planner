@@ -334,10 +334,16 @@ function setUp() { // eslint-disable-line complexity
 
     tracklist.on('startedit', () => azimuthControl.disableControl());
     tracklist.on('elevation-shown', () => azimuthControl.hideProfile());
+    tracklist.on('elevation-shown', () => routePlanner.hideElevationProfile());
     azimuthControl.on('enabled', () => {
         tracklist.stopEditLine();
     });
     azimuthControl.on('elevation-shown', () => tracklist.hideElevationProfile());
+    azimuthControl.on('elevation-shown', () => routePlanner.hideElevationProfile());
+    routePlanner.on('elevation-shown', () => {
+        tracklist.hideElevationProfile();
+        azimuthControl.hideProfile();
+    });
 
     /* setup events logging */
 
