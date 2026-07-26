@@ -155,6 +155,15 @@
     font-weight: bold;
 }
 
+.route-planner-marker-via {
+    width: 22px !important;
+    height: 22px !important;
+    background: #fff;
+    border-color: #1a73e8;
+    color: #1a73e8;
+    font-size: 11px;
+}
+
 .route-planner-picking {
     cursor: crosshair;
 }

@@ -192,6 +192,58 @@
     padding: 3px 0;
 }
 
+.leaflet-control-tracklist .track-children-row td {
+    padding: 0;
+}
+
+.leaflet-control-tracklist .track-children {
+    border-left: 1px solid #aaa;
+    margin: -1px 0 2px 22px;
+    padding-left: 8px;
+}
+
+.leaflet-control-tracklist .track-child-group,
+.leaflet-control-tracklist .track-child-item {
+    color: #333;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: normal;
+    line-height: 19px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.leaflet-control-tracklist .track-child-group {
+    cursor: pointer;
+}
+
+.leaflet-control-tracklist .track-tree-toggle {
+    display: inline-block;
+    font-size: 19px;
+    line-height: 14px;
+    margin-right: 6px;
+    text-align: center;
+    vertical-align: -1px;
+    width: 14px;
+}
+
+.leaflet-control-tracklist .track-child-items {
+    border-left: 1px solid #ddd;
+    margin-left: 6px;
+    padding-left: 8px;
+}
+
+.leaflet-control-tracklist .track-child-item {
+    color: #555;
+    cursor: pointer;
+}
+
+.leaflet-control-tracklist .track-child-item:hover,
+.leaflet-control-tracklist .track-child-group:hover {
+    color: #000;
+}
+
 .leaflet-control-tracklist .tracks-rows {
     border-collapse: collapse;
     width: 100%;

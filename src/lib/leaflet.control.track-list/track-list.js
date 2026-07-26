@@ -240,7 +240,7 @@ L.Control.TrackList = L.Control.extend({
                                    element: track.row">
                         <td><input type="checkbox" class="visibility-switch" data-bind="checked: track.visible, click: $parent.onTrackCheckboxClicked.bind($parent)"></td>
                         <td><div class="color-sample" data-bind="style: {backgroundColor: $parent.colors[track.color()]}, click: $parent.onColorSelectorClicked.bind($parent)"></div></td>
-                        <td><div class="track-name-wrapper"><div class="track-name" data-bind="text: track.name, attr: {title: track.name}, click: $parent.setViewToTrack.bind($parent)"></div></div></td>
+                        <td><div class="track-name-wrapper"><div class="track-name" data-bind="text: track.name, attr: {title: track.name}, event: {click: $parent.onTrackNameClicked.bind($parent, track), dblclick: $parent.onTrackNameDoubleClicked.bind($parent, track)}"></div></div></td>
                         <td>
                             <div class="button-length" title="Show distance marks" data-bind="
                                 text: $parent.formatLength(track.length()),
@@ -251,6 +251,32 @@ L.Control.TrackList = L.Control.extend({
                         <td><div class="button-add-point" title="Add point" data-bind="click: $parent.onButtonAddPointClicked.bind($parent, track), css: {active: $parent.trackAddingPoint() === track}"></div></td>
                         <td><a class="track-text-button" title="Actions" data-bind="click: $parent.showTrackMenu.bind($parent)">&hellip;</a></td>
                     </tr>
+                    <!-- ko if: track.detailsExpanded -->
+                    <tr class="track-children-row">
+                        <td colspan="7">
+                            <div class="track-children">
+                                <div class="track-child-group" data-bind="click: $parent.toggleTrackPoints.bind($parent, track)">
+                                    <span class="track-tree-toggle" data-bind="text: track.pointsExpanded() ? '&minus;' : '+'"></span>
+                                    Points (<span data-bind="text: track.points().length"></span>)
+                                </div>
+                                <!-- ko if: track.pointsExpanded -->
+                                <div class="track-child-items" data-bind="foreach: track.points">
+                                    <div class="track-child-item" data-bind="text: displayLabel() || 'Unnamed point', attr: {title: displayLabel() || 'Unnamed point'}, click: $parents[1].showTrackPoint.bind($parents[1], $data)"></div>
+                                </div>
+                                <!-- /ko -->
+                                <div class="track-child-group" data-bind="click: $parent.toggleTrackSegments.bind($parent, track)">
+                                    <span class="track-tree-toggle" data-bind="text: track.segmentsExpanded() ? '&minus;' : '+'"></span>
+                                    Tracks (<span data-bind="text: track.segments().length"></span>)
+                                </div>
+                                <!-- ko if: track.segmentsExpanded -->
+                                <div class="track-child-items" data-bind="foreach: track.segments">
+                                    <div class="track-child-item" data-bind="text: 'Track ' + ($index() + 1), click: $parents[1].showTrackSegment.bind($parents[1], $data)"></div>
+                                </div>
+                                <!-- /ko -->
+                            </div>
+                        </td>
+                    </tr>
+                    <!-- /ko -->
                 </tbody></table>
                 </div>
                 </div>
@@ -580,6 +606,35 @@ L.Control.TrackList = L.Control.extend({
 
         setViewToTrack: function(track) {
             this.setViewToBounds(this.getTrackBounds(track));
+        },
+
+        onTrackNameClicked: function(track) {
+            clearTimeout(track._nameClickTimer);
+            track._nameClickTimer = setTimeout(() => {
+                track.detailsExpanded(!track.detailsExpanded());
+            }, 250);
+        },
+
+        onTrackNameDoubleClicked: function(track) {
+            clearTimeout(track._nameClickTimer);
+            this.setViewToTrack(track);
+        },
+
+        toggleTrackPoints: function(track) {
+            track.pointsExpanded(!track.pointsExpanded());
+        },
+
+        toggleTrackSegments: function(track) {
+            track.segmentsExpanded(!track.segmentsExpanded());
+        },
+
+        showTrackPoint: function(marker) {
+            this.map.setView(marker.latlng, Math.max(this.map.getZoom(), 16));
+            this.onMarkerClick({marker});
+        },
+
+        showTrackSegment: function(segment) {
+            this.setViewToBounds(segment.getBounds());
         },
 
         setViewToAllTracks: function(immediate) {
@@ -1053,12 +1108,15 @@ L.Control.TrackList = L.Control.extend({
             // polyline.on('editingstart', polyline.setMeasureTicksVisible.bind(polyline, false));
             // polyline.on('editingend', this.setTrackMeasureTicksVisibility.bind(this, track));
             track.feature.addLayer(polyline);
+            track.segments.push(polyline);
             this.recalculateTrackLength(track);
             this.notifyTracksChanged();
             return polyline;
         },
 
         onNodeRightClickShowMenu: function(e) {
+            e.mouseEvent.originalEvent._routePlannerHandled = true;
+            L.DomEvent.stop(e.mouseEvent.originalEvent);
             var items = [];
             if (e.nodeIndex > 0 && e.nodeIndex < e.line.getLatLngs().length - 1) {
                 items.push({
@@ -1085,6 +1143,8 @@ L.Control.TrackList = L.Control.extend({
         },
 
         onSegmentRightClickShowMenu: function(e) {
+            e.mouseEvent.originalEvent._routePlannerHandled = true;
+            L.DomEvent.stop(e.mouseEvent.originalEvent);
             var menu = new Contextmenu([
                     {
                         text: 'Cut',
@@ -1347,6 +1407,7 @@ L.Control.TrackList = L.Control.extend({
         deleteTrackSegment: function(trackSegment) {
             const track = trackSegment._parentTrack;
             track.feature.removeLayer(trackSegment);
+            track.segments.remove(trackSegment);
             this.recalculateTrackLength(track);
             this.notifyTracksChanged();
         },
@@ -1376,6 +1437,11 @@ L.Control.TrackList = L.Control.extend({
                 measureTicksShown: ko.observable(geodata.measureTicksShown || false),
                 feature: L.featureGroup([]),
                 markers: [],
+                points: ko.observableArray(),
+                segments: ko.observableArray(),
+                detailsExpanded: ko.observable(false),
+                pointsExpanded: ko.observable(false),
+                segmentsExpanded: ko.observable(false),
                 hover: ko.observable(false),
                 isEdited: ko.observable(false),
                 row: ko.observable(null),
@@ -1467,6 +1533,7 @@ L.Control.TrackList = L.Control.extend({
 
         setMarkerLabel: function(marker, label) {
             marker.label = label;
+            marker.displayLabel(label);
             marker.tooltip = label;
             // Point names remain available for the context menu and export,
             // but are shown on the map only when the marker is hovered.
@@ -1481,10 +1548,12 @@ L.Control.TrackList = L.Control.extend({
                 iconScale: srcPoint.iconScale,
                 description: srcPoint.description,
                 extendedData: srcPoint.extendedData,
+                displayLabel: ko.observable(''),
             };
             this.setMarkerIcon(marker);
             this.setMarkerLabel(marker, srcPoint.name);
             track.markers.push(marker);
+            track.points.push(marker);
             marker._parentTrack = track;
             return marker;
         },
@@ -1501,6 +1570,7 @@ L.Control.TrackList = L.Control.extend({
         },
 
         onMarkerContextMenu: function(e) {
+            e.originalEvent._routePlannerHandled = true;
             if (e.marker.isCluster) {
                 this._map.setView(e.marker.latlng, this._map.getZoom() + 2);
                 return;
@@ -1556,6 +1626,7 @@ L.Control.TrackList = L.Control.extend({
             const markers = marker._parentTrack.markers;
             const i = markers.indexOf(marker);
             markers.splice(i, 1);
+            marker._parentTrack.points.remove(marker);
             this.notifyTracksChanged();
         },
 
