@@ -51,10 +51,12 @@ const SessionsControl = L.Control.extend({
         this.trackListControl = trackListControl;
         this.sessionListWindowVisible = false;
         this.loadingState = false;
+        this._serializedTracks = null;
+        this._tracksDirty = true;
         this.channel = new BroadcastChannel('session-control');
         this.channel.addEventListener('message', (e) => this.onChannelMessage(e));
         this.saveCurrentState = L.Util.throttle(this.saveCurrentStateImmediate, 1000, this);
-        this.trackListControl.on('trackschanged', () => this.onCurrentStateChange());
+        this.trackListControl.on('trackschanged', () => this.onTracksChanged());
         window.addEventListener('hashchange', () => this.onCurrentStateChange());
         window.addEventListener('unload', () => this.saveCurrentStateImmediate());
         window.addEventListener('pagehide', () => this.saveCurrentStateImmediate());
@@ -194,6 +196,11 @@ const SessionsControl = L.Control.extend({
         }
     },
 
+    onTracksChanged: function () {
+        this._tracksDirty = true;
+        this.onCurrentStateChange();
+    },
+
     toggleSessionListsVisible: function () {
         if (this.sessionListWindowVisible) {
             this.hideSessionListWindow();
@@ -284,13 +291,18 @@ const SessionsControl = L.Control.extend({
     saveCurrentStateImmediate: function () {
         const tracks = this.trackListControl.tracks();
         if (!tracks.length) {
+            this._serializedTracks = null;
+            this._tracksDirty = false;
             session.clearState();
             return;
         }
         const {hash} = window.location;
         const trackNames = tracks.map((track) => track.name());
-        const tracksSerialized = this.trackListControl.serializeTracks(tracks);
-        session.saveState({hash, tracks: tracksSerialized, trackNames});
+        if (this._tracksDirty || this._serializedTracks === null) {
+            this._serializedTracks = this.trackListControl.serializeTracks(tracks);
+            this._tracksDirty = false;
+        }
+        session.saveState({hash, tracks: this._serializedTracks, trackNames});
     },
 
     loadSession: async function () {
