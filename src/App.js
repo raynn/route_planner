@@ -36,6 +36,7 @@ import {ExternalMaps} from '~/lib/leaflet.control.external-maps';
 import {SearchControl} from '~/lib/leaflet.control.search';
 import {RoutePlanner} from '~/lib/leaflet.control.route-planner';
 import {TripList} from '~/lib/leaflet.control.trip-list';
+import {PoiControl} from '~/lib/leaflet.control.poi';
 import '~/lib/leaflet.placemark';
 import '~/vendored/mapbbcode/FunctionButton';
 import Contextmenu from '~/lib/contextmenu';
@@ -181,6 +182,8 @@ function setUp() { // eslint-disable-line complexity
             notify(customMessage);
         }
     }).addTo(map);
+
+    new PoiControl({position: 'topleft'}).addTo(map);
 
     const routePlanner = new RoutePlanner({position: 'topleft'}).addTo(map);
     const tripList = new TripList({position: 'bottomright'});

@@ -1,0 +1,55 @@
+@font-face {
+    font-family: 'Material Symbols Outlined';
+    font-style: normal;
+    font-weight: 400;
+    src: url('./assets/material-symbols-outlined.ttf') format('truetype');
+}
+
+.material-symbols-outlined {
+    display: inline-block;
+    direction: ltr;
+    font-family: 'Material Symbols Outlined', sans-serif;
+    font-size: 20px;
+    font-style: normal;
+    font-weight: normal;
+    font-feature-settings: 'liga';
+    font-variant-ligatures: discretionary-ligatures;
+    letter-spacing: normal;
+    line-height: 1;
+    text-transform: none;
+    white-space: nowrap;
+}
+
+.poi-map-icon { background: none; border: 0; }
+.poi-map-icon .material-symbols-outlined {
+    align-items: center;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+    box-sizing: border-box;
+    color: #fff;
+    display: flex;
+    font-size: 17px;
+    height: 28px;
+    justify-content: center;
+    text-shadow: 0 1px 1px rgb(0 0 0 / 20%);
+    width: 28px;
+}
+
+.poi-control { font: 12px/1.5 "Helvetica Neue", Arial, Helvetica, sans-serif; }
+.poi-control a .material-symbols-outlined {
+    align-items: center;
+    color: #333;
+    display: flex;
+    font-size: 20px;
+    justify-content: center;
+    line-height: normal;
+}
+.poi-control .bar { width: 225px; overflow: hidden; border-radius: 4px; }
+.poi-control-scroll { max-height: min(42vh, 360px); overflow: auto; padding: 0 6px 4px; }
+.poi-control-header { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 0; }
+.poi-control-panel h3 { margin: 14px 0 5px; color: #777; font-size: 12px; text-transform: uppercase; }
+.poi-control-hide { border: 0; padding: 0; color: #1a73e8; cursor: pointer; background: none; }
+.poi-control-category { display: flex; align-items: center; gap: 8px; min-height: 22px; padding: 1px 0; cursor: pointer; }
+.poi-control-category span:nth-child(2) { flex: 1; }
+.poi-control-icon { width: 20px; text-align: center; }

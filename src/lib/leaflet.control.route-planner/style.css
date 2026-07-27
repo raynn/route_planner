@@ -1,30 +1,31 @@
 .route-planner {
-    display: none;
-    width: 320px;
+    width: 280px;
+    max-height: min(65vh, 500px);
     box-sizing: border-box;
-    padding: 16px;
-    background: #fff;
-    box-shadow: 1px 0 5px rgb(0 0 0 / 25%);
-    font: 14px/1.4 Arial, sans-serif;
-    z-index: 1000;
+    overflow: auto;
+    font: 12px/1.5 "Helvetica Neue", Arial, Helvetica, sans-serif;
 }
 
-.route-planner.visible {
-    display: block;
+.route-planner-control a .material-symbols-outlined {
+    align-items: center;
+    color: #333;
+    display: flex;
+    font-size: 20px;
+    justify-content: center;
+    line-height: normal;
 }
 
 .route-planner-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 14px;
+    margin-bottom: 8px;
 }
 
 .route-planner h2 {
     margin: 0;
-    color: #202124;
-    font-size: 20px;
-    font-weight: 500;
+    font-size: 16px;
+    font-weight: normal;
 }
 
 .route-planner button {
@@ -224,11 +225,6 @@
 
 @media (max-width: 620px) {
     .route-planner {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: min(100%, 360px);
-        max-height: 100%;
-        overflow: auto;
+        width: min(280px, calc(100vw - 50px));
     }
 }

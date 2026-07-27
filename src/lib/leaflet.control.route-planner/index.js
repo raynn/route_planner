@@ -1,6 +1,7 @@
 import L from 'leaflet';
 
 import Contextmenu from '~/lib/contextmenu';
+import {makeButtonWithBar} from '~/lib/leaflet.control.commons';
 import {ElevationProfile, calcSamplingInterval} from '~/lib/leaflet.control.elevation-profile';
 import './style.css';
 
@@ -88,8 +89,17 @@ const RoutePlanner = L.Control.extend({
 
     onAdd: function (map) {
         this._map = map;
-        this._container = L.DomUtil.create('section', 'route-planner');
-        this._container.innerHTML = `
+        const {container, icon, barContainer} = makeButtonWithBar(
+            'route-planner-control',
+            'Directions',
+            'material-symbols-outlined'
+        );
+        this._container = container;
+        icon.textContent = 'directions';
+        const routeButton = container.querySelector('a');
+        L.DomUtil.addClass(barContainer, 'route-planner');
+        this._panel = barContainer;
+        this._panel.innerHTML = `
             <header class="route-planner-header">
                 <h2>Directions</h2>
                 <button type="button" class="route-planner-close" aria-label="Close directions">×</button>
@@ -126,18 +136,18 @@ const RoutePlanner = L.Control.extend({
             </div>
             <p class="route-planner-status">Right-click a point on the map to set the route.</p>
         `;
-        this._status = this._container.querySelector('.route-planner-status');
-        this._fromButton = this._container.querySelector('[data-point="from"]');
-        this._toButton = this._container.querySelector('[data-point="to"]');
-        this._viaPointsContainer = this._container.querySelector('.route-planner-via-points');
-        this._profileSelect = this._container.querySelector('.route-planner-profile');
-        this._avoidTollsInput = this._container.querySelector('.route-planner-avoid-tolls');
-        this._avoidUnpavedInput = this._container.querySelector('.route-planner-avoid-unpaved');
-        this._saveButton = this._container.querySelector('.route-planner-save');
-        this._elevationButton = this._container.querySelector('.route-planner-elevation');
-        this._container.querySelector('.route-planner-close').addEventListener('click', this.hide.bind(this));
-        this._container.querySelector('.route-planner-clear').addEventListener('click', this.clear.bind(this));
-        this._container.querySelector('.route-planner-swap').addEventListener('click', this.swap.bind(this));
+        this._status = this._panel.querySelector('.route-planner-status');
+        this._fromButton = this._panel.querySelector('[data-point="from"]');
+        this._toButton = this._panel.querySelector('[data-point="to"]');
+        this._viaPointsContainer = this._panel.querySelector('.route-planner-via-points');
+        this._profileSelect = this._panel.querySelector('.route-planner-profile');
+        this._avoidTollsInput = this._panel.querySelector('.route-planner-avoid-tolls');
+        this._avoidUnpavedInput = this._panel.querySelector('.route-planner-avoid-unpaved');
+        this._saveButton = this._panel.querySelector('.route-planner-save');
+        this._elevationButton = this._panel.querySelector('.route-planner-elevation');
+        this._panel.querySelector('.route-planner-close').addEventListener('click', this.hide.bind(this));
+        this._panel.querySelector('.route-planner-clear').addEventListener('click', this.clear.bind(this));
+        this._panel.querySelector('.route-planner-swap').addEventListener('click', this.swap.bind(this));
         this._saveButton.addEventListener('click', this.saveRoute.bind(this));
         this._elevationButton.addEventListener('click', RoutePlanner.prototype.toggleElevationProfile.bind(this));
         this._fromButton.addEventListener('click', this.pickPoint.bind(this, 'from'));
@@ -147,8 +157,7 @@ const RoutePlanner = L.Control.extend({
         this._avoidUnpavedInput.addEventListener('change', this.onRoutingOptionsChange.bind(this));
         this.updateAvoidOptions();
 
-        L.DomEvent.disableClickPropagation(this._container);
-        L.DomEvent.disableScrollPropagation(this._container);
+        routeButton.addEventListener('click', this.toggle.bind(this));
         map.on('contextmenu', this.onMapContextMenu, this);
         map.on('click', this.onMapClick, this);
         map.on('routeplanner:setpoint', this.onRoutePlannerPointSelect, this);
@@ -754,12 +763,20 @@ const RoutePlanner = L.Control.extend({
     },
 
     show: function () {
-        L.DomUtil.addClass(this._container, 'visible');
+        L.DomUtil.addClass(this._container, 'active');
+    },
+
+    toggle: function () {
+        if (L.DomUtil.hasClass(this._container, 'active')) {
+            this.hide();
+        } else {
+            this.show();
+        }
     },
 
     hide: function () {
         this.clear();
-        L.DomUtil.removeClass(this._container, 'visible');
+        L.DomUtil.removeClass(this._container, 'active');
     },
 });
 
