@@ -169,6 +169,7 @@ const TripList = L.Control.extend({
             trip = this.createTrip();
         }
         let route = trip.routes.find((item) => item.id === routeData.id);
+        const isNewRoute = !route;
         if (route) {
             this._map.removeLayer(route.layer);
             Object.assign(route, routeData);
@@ -177,7 +178,9 @@ const TripList = L.Control.extend({
             this._nextRouteId += 1;
             trip.routes.push(route);
         }
-        route.name = routeTitle(route);
+        if (isNewRoute || !route.name) {
+            route.name = routeTitle(route);
+        }
         route.color = route.color || ROUTE_COLORS[(route.id - 1) % ROUTE_COLORS.length];
         route.layer = this.createRouteLayer(route);
         if (trip.visible && route.visible) {
@@ -191,13 +194,17 @@ const TripList = L.Control.extend({
 
     setRouteVisibility: function (trip, route, visible) {
         route.visible = visible;
-        if (visible && trip.visible && this._editingRoute !== route) {
+        this.updateRouteLayerVisibility(trip, route);
+        this.persistState();
+        this.render();
+    },
+
+    updateRouteLayerVisibility: function (trip, route) {
+        if (route.visible && trip.visible && this._editingRoute !== route) {
             this._map.addLayer(route.layer);
         } else {
             this._map.removeLayer(route.layer);
         }
-        this.persistState();
-        this.render();
     },
 
     setRouteColor: function (route, color) {
@@ -209,8 +216,12 @@ const TripList = L.Control.extend({
 
     setTripVisibility: function (trip, visible) {
         trip.visible = visible;
-        trip.routes.forEach((route) => this.setRouteVisibility(trip, route, route.visible));
+        trip.routes.forEach((route) => {
+            route.visible = visible;
+            this.updateRouteLayerVisibility(trip, route);
+        });
         this.persistState();
+        this.render();
     },
 
     focusRoute: function (route) {

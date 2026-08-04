@@ -7,15 +7,17 @@ var self = exports;
 var Segment = self.Segment = {};
 
 Segment.read = function (pbf, end) {
-    return pbf.readFields(Segment._readField, {lats: [], lons: []}, end);
+    return pbf.readFields(Segment._readField, {lats: [], lons: [], name: ""}, end);
 };
 Segment._readField = function (tag, obj, pbf) {
     if (tag === 1) pbf.readPackedSVarint(obj.lats);
     else if (tag === 2) pbf.readPackedSVarint(obj.lons);
+    else if (tag === 3) obj.name = pbf.readString();
 };
 Segment.write = function (obj, pbf) {
     if (obj.lats) pbf.writePackedSVarint(1, obj.lats);
     if (obj.lons) pbf.writePackedSVarint(2, obj.lons);
+    if (obj.name) pbf.writeStringField(3, obj.name);
 };
 
 // Waypoint ========================================

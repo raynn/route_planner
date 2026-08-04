@@ -638,7 +638,6 @@ const RoutePlanner = L.Control.extend({
             this._route = route;
             this.updateSaveButton();
             this._status.textContent = `${formatDuration(route.duration)} · ${formatDistance(route.distance)}`;
-            this._map.fitBounds(this._routeLayer.getBounds(), {padding: [40, 40], maxZoom: 15});
         } catch (error) {
             if (error.name !== 'AbortError') {
                 this._status.textContent = 'Could not build a route. Try different points.';

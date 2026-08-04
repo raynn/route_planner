@@ -261,7 +261,7 @@ L.Control.TrackList = L.Control.extend({
                                 </div>
                                 <!-- ko if: track.pointsExpanded -->
                                 <div class="track-child-items" data-bind="foreach: track.points">
-                                    <div class="track-child-item" data-bind="text: displayLabel() || 'Unnamed point', attr: {title: displayLabel() || 'Unnamed point'}, click: $parents[1].showTrackPoint.bind($parents[1], $data)"></div>
+                                    <div class="track-child-item" data-bind="text: displayLabel() || 'Unnamed point', attr: {title: displayLabel() || 'Unnamed point'}, event: {contextmenu: $parents[1].showTrackPointMenu.bind($parents[1], $data)}, click: $parents[1].showTrackPoint.bind($parents[1], $data)"></div>
                                 </div>
                                 <!-- /ko -->
                                 <div class="track-child-group" data-bind="click: $parent.toggleTrackSegments.bind($parent, track)">
@@ -270,7 +270,7 @@ L.Control.TrackList = L.Control.extend({
                                 </div>
                                 <!-- ko if: track.segmentsExpanded -->
                                 <div class="track-child-items" data-bind="foreach: track.segments">
-                                    <div class="track-child-item" data-bind="text: 'Track ' + ($index() + 1), click: $parents[1].showTrackSegment.bind($parents[1], $data)"></div>
+                                    <div class="track-child-item" data-bind="text: name || 'Track ' + ($index() + 1), attr: {title: name || 'Track ' + ($index() + 1)}, event: {contextmenu: $parents[1].showTrackSegmentMenu.bind($parents[1], $data)}, click: $parents[1].showTrackSegment.bind($parents[1], $data)"></div>
                                 </div>
                                 <!-- /ko -->
                             </div>
@@ -468,8 +468,10 @@ L.Control.TrackList = L.Control.extend({
                     if (!data_empty || allowEmpty) {
                         if (geodata.tracks) {
                             geodata.tracks = geodata.tracks.map(function(line) {
+                                    const name = line.name;
                                     line = unwrapLatLngsCrossing180Meridian(line);
                                     line = L.LineUtil.simplifyLatlngs(line, 360 / (1 << 24));
+                                    line.name = name;
                                     if (line.length === 1) {
                                         line.push(line[0]);
                                     }
@@ -1089,6 +1091,7 @@ L.Control.TrackList = L.Control.extend({
                     print: true
                 }
             );
+            polyline.name = sourcePoints?.name || '';
             polyline._parentTrack = track;
             polyline.setMeasureTicksVisible(track.measureTicksShown());
             polyline.on('click', this.onTrackSegmentClick, this);
@@ -1651,6 +1654,32 @@ L.Control.TrackList = L.Control.extend({
             }
         },
 
+        renameTrackSegment: function(trackSegment) {
+            const newName = query('New track segment name', trackSegment.name);
+            if (newName !== null) {
+                trackSegment.name = newName;
+                this.notifyTracksChanged();
+            }
+        },
+
+        showTrackPointMenu: function(marker, _, e) {
+            e.stopPropagation();
+            new Contextmenu([
+                    {text: marker.label || 'Unnamed point', header: true},
+                    '-',
+                    {text: 'Rename', callback: this.renamePoint.bind(this, marker)},
+                ]).show(e);
+        },
+
+        showTrackSegmentMenu: function(trackSegment, _, e) {
+            e.stopPropagation();
+            new Contextmenu([
+                    {text: trackSegment.name || 'Track', header: true},
+                    '-',
+                    {text: 'Rename', callback: this.renameTrackSegment.bind(this, trackSegment)},
+                ]).show(e);
+        },
+
         removeTrack: function(track) {
             track.visible(false);
             this.tracks.remove(track);
@@ -1679,7 +1708,9 @@ L.Control.TrackList = L.Control.extend({
         trackToString: function(track, forceVisible) {
             var lines = this.getTrackPolylines(track).map(function(line) {
                     var points = line.getFixedLatLngs();
+                    points.name = line.name;
                     points = L.LineUtil.simplifyLatlngs(points, 360 / (1 << 24));
+                    points.name = line.name;
                     return points;
                 }
             );

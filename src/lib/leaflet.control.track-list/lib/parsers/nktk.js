@@ -109,7 +109,7 @@ function saveNktk(segments, name, color, measureTicksShown, waypoints, trackHidd
         let deltaEncodedSegments = [];
         for (let segment of segments) {
             let {deltaLats, deltaLons} = deltaEncodeSegment(segment);
-            deltaEncodedSegments.push({lats: deltaLats, lons: deltaLons});
+            deltaEncodedSegments.push({lats: deltaLats, lons: deltaLons, name: segment.name});
         }
         track.segments = deltaEncodedSegments;
     }
@@ -284,7 +284,11 @@ function parseNktkProtobuf(s) {
     };
     const segments = trackView.track.segments;
     if (segments && segments.length) {
-        geoData.tracks = segments.map((segment) => deltaDecodeSegment(segment.lats, segment.lons));
+        geoData.tracks = segments.map((segment) => {
+            const points = deltaDecodeSegment(segment.lats, segment.lons);
+            points.name = segment.name;
+            return points;
+        });
     }
     if (trackView.track.waypoints && trackView.track.waypoints.waypoints.length) {
         const waypoints = geoData.points = [];

@@ -3,6 +3,7 @@ syntax = "proto3";
 message Segment {
     repeated sint32 lats = 1;
     repeated sint32 lons = 2;
+    string name = 3;
 }
 
 message Waypoint {

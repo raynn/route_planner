@@ -118,6 +118,15 @@ function parseKml(txt, name, resolveIconUrl = (url) => url) {
         return points;
     }
 
+    function getPlacemarkName(element) {
+        let parent = element;
+        while (parent && parent.nodeName !== 'Placemark') {
+            parent = parent.parentNode;
+        }
+        const nameElement = parent && parent.getElementsByTagName('name')[0];
+        return nameElement ? decodeKmlText(nameElement) : '';
+    }
+
     function getLinestrings(xml) {
         var segments_elements = xml.getElementsByTagName('LineString');
         var segments = [];
@@ -126,6 +135,7 @@ function parseKml(txt, name, resolveIconUrl = (url) => url) {
             if (coordinates_element.length) {
                 var segment_points = getLinestringPoints(coordinates_element[0]);
                 if (segment_points.length) {
+                    segment_points.name = getPlacemarkName(segments_elements[i]);
                     segments.push(segment_points);
                 }
             }
@@ -195,6 +205,7 @@ function parseKml(txt, name, resolveIconUrl = (url) => url) {
                 points.push({lat, lng});
             }
             if (points.length > 0) {
+                points.name = getPlacemarkName(track);
                 segments.push(points);
             }
         }
