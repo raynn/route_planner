@@ -121,7 +121,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'Google Hybrid',
-                    isDefault: false,
+                    isDefault: true,
                     layer: new L.Layer.GoogleHybrid(
                         {
                             code: 'Gh',
@@ -184,7 +184,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'Soviet topo maps (AtloMaps)',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer(
                         urlViaCorsProxy(
                             'https://extern.atlogis.com/rtm/{z}/{x}/{y}'
@@ -207,7 +207,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
 
                 {
                     title: 'Topo 10km',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://{s}.tiles.nakarte.me/topo001m/{z}/{x}/{y}",
                         {
                             code: 'D',
@@ -224,7 +224,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'GGC 2 km',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://{s}.tiles.nakarte.me/ggc2000/{z}/{x}/{y}",
                         {
                             code: 'N',
@@ -241,7 +241,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'ArbaletMO',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://{s}.tiles.nakarte.me/ArbaletMO/{z}/{x}/{y}",
                         {
                             code: 'A',
@@ -260,7 +260,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'Slazav mountains',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://slazav.xyz/tiles/hr/{x}-{y}-{z}.png",
                         {
                             code: 'Q',
@@ -279,7 +279,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'GGC 1km',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://{s}.tiles.nakarte.me/ggc1000/{z}/{x}/{y}",
                         {
                             code: 'J',
@@ -296,7 +296,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'Topo 1km',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://{s}.tiles.nakarte.me/topo1000/{z}/{x}/{y}",
                         {
                             code: 'C',
@@ -313,7 +313,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'GGC 500m',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://{s}.tiles.nakarte.me/ggc500/{z}/{x}/{y}",
                         {
                             code: 'F',
@@ -330,7 +330,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'Topo 500m',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://{s}.tiles.nakarte.me/topo500/{z}/{x}/{y}",
                         {
                             code: 'B',
@@ -347,7 +347,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'GGC 250m',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://{s}.tiles.nakarte.me/ggc250/{z}/{x}/{y}",
                         {
                             code: 'K',
@@ -364,7 +364,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'Slazav Moscow region map',
-                    isDefault: true,
+                    isDefault: false,
                     layer: L.tileLayer("https://slazav.xyz/tiles/podm/{x}-{y}-{z}.png",
                         {
                             code: 'Z',
@@ -417,7 +417,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'Soviet topo maps grid',
-                    isDefault: true,
+                    isDefault: false,
                     layer: new L.Layer.SovietTopoGrid({
                         code: 'Ng',
                         isOverlay: true,
@@ -439,7 +439,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'Mountain passes (Westra)',
-                    isDefault: true,
+                    isDefault: false,
                     layer: new L.Layer.WestraPasses(config.westraDataBaseUrl, {
                         code: 'Wp',
                         print: true,
@@ -604,7 +604,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'Mountains by Aleksey Tsvetkov',
-                    isDefault: true,
+                    isDefault: false,
                     layer: new LayerGroupWithOptions(
                         [
                             L.tileLayer(
@@ -845,7 +845,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
                 },
                 {
                     title: 'mapy.cz tourist (Out of order)',
-                    isDefault: true,
+                    isDefault: false,
                     layer: new RetinaTileLayer(
                         [
                             'https://proxy.nakarte.me/mapy/turist-en/{z}-{x}-{y}',
@@ -859,7 +859,6 @@ class LayerGroupWithOptions extends L.LayerGroup {
                             jnx: true,
                             scaleDependent: true,
                             shortName: 'czech_tourist',
-                            hotkey: 'H',
                             attribution: '<a href="https://mapy.cz/turisticka">mapy.cz outdoor map</a>',
                             maxZoom: -1,
                         }
@@ -976,6 +975,29 @@ class LayerGroupWithOptions extends L.LayerGroup {
                             shortName: 'hiking_trails',
                             isOverlayTransparent: true,
                             attribution: '<a href="https://hiking.waymarkedtrails.org/">Waymarked Hiking Trails</a>',
+                        })
+                },
+                {
+                    title: 'OpenRailwayMap',
+                    isDefault: false,
+                    layer: L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png',
+                        {
+                            code: 'Orm',
+                            isOverlay: true,
+                            isOverlayTransparent: true,
+                            tms: false,
+                            scaleDependent: true,
+                            maxNativeZoom: 19,
+                            print: true,
+                            jnx: false,
+                            shortName: 'openrailwaymap',
+                            attribution:
+                                'Map data: <a href="https://www.openstreetmap.org/copyright">' +
+                                'OpenStreetMap contributors</a> | Map style: ' +
+                                '<a href="https://www.openrailwaymap.org/">OpenRailwayMap</a> ' +
+                                '(<a href="https://creativecommons.org/licenses/' +
+                                'by-sa/2.0/">' +
+                                'CC-BY-SA</a>)',
                         })
                 },
                 {
@@ -1112,6 +1134,68 @@ class LayerGroupWithOptions extends L.LayerGroup {
                         }
                     )
                 },
+                {
+                    title: 'OpenHikingMap',
+                    isDefault: true,
+                    layer: L.tileLayer('https://tile.openmaps.fr/openhikingmap/{z}/{x}/{y}.png',
+                        {
+                            code: 'Ohm',
+                            isOverlay: false,
+                            maxNativeZoom: 17,
+                            scaleDependent: true,
+                            print: true,
+                            jnx: true,
+                            noCors: false,
+                            shortName: 'open_hiking_map',
+                            attribution: '<a href="https://openmaps.fr/">openmaps.fr</a>',
+                            hotkey: 'H',
+                        }
+                    )
+                },
+                {
+                    title: 'Tracestrack Topo Map',
+                    isDefault: true,
+                    layer: L.tileLayer(
+                        `https://tile.tracestrack.com/topo__/{z}/{x}/{y}.webp?key=${config.tracestrack}`,
+                        {
+                            code: 'Ttm',
+                            isOverlay: false,
+                            minZoom: 3,
+                            maxNativeZoom: 19,
+                            scaleDependent: true,
+                            print: true,
+                            jnx: true,
+                            noCors: false,
+                            shortName: 'tracestrack_topo',
+                            attribution:
+                                '<a href="https://www.openstreetmap.org/copyright">' +
+                                'OpenStreetMap contributors</a>, SRTM, GEBCO, SONNY\'s LiDAR DTM, ' +
+                                'NASADEM, ESA WorldCover; Maps &copy; <a href="https://www.tracestrack.com/">' +
+                                'Tracestrack</a>',
+                        }
+                    )
+                },
+                {
+                    title: 'Freemap.sk',
+                    isDefault: true,
+                    layer: L.tileLayer('https://outdoor.tiles.freemap.sk/{z}/{x}/{y}',
+                        {
+                            code: 'Fm',
+                            isOverlay: false,
+                            maxNativeZoom: 19,
+                            scaleDependent: true,
+                            print: true,
+                            jnx: true,
+                            noCors: false,
+                            shortName: 'freemap_sk',
+                            attribution:
+                                'Map data: <a href="https://www.openstreetmap.org/copyright">' +
+                                'OpenStreetMap contributors</a>, ODbL 1.0 | Map style: ' +
+                                '<a href="https://freemap.sk/">Freemap Slovakia</a>, ' +
+                                '<a href="https://creativecommons.org/licenses/by-sa/2.0/">CC-BY-SA 2.0</a>',
+                        }
+                    )
+                },
 
     ];
 
@@ -1151,6 +1235,9 @@ class LayerGroupWithOptions extends L.LayerGroup {
             title: 'OpenStreetMap alternatives',
             layers: [
                 'OpenTopoMap',
+                'OpenHikingMap',
+                'Tracestrack Topo Map',
+                'Freemap.sk',
                 'OpenCycleMap',
                 'OSM Outdoors',
                 'mapy.cz tourist (Out of order)',
@@ -1187,6 +1274,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
             layers: [
                 'Waymarked Hiking Trails',
                 'Waymarked Cycling Trails',
+                'OpenRailwayMap',
                 'OpenStreetMap GPS traces',
                 'Strava heatmap (all)',
                 'Strava heatmap (run)',
@@ -1212,6 +1300,9 @@ class LayerGroupWithOptions extends L.LayerGroup {
         'OpenStreetMap',
         'CyclOSM',
         'OpenTopoMap',
+        'OpenHikingMap',
+        'Tracestrack Topo Map',
+        'Freemap.sk',
         'OpenCycleMap',
         'OSM Outdoors',
         'mapy.cz tourist (Out of order)',
@@ -1266,6 +1357,7 @@ class LayerGroupWithOptions extends L.LayerGroup {
         'Google Hybrid',
         'Waymarked Hiking Trails',
         'Waymarked Cycling Trails',
+        'OpenRailwayMap',
         'OpenStreetMap GPS traces',
         'Strava heatmap (all)',
         'Strava heatmap (run)',
