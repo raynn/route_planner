@@ -5,3 +5,4 @@ deploy
 secrets.js
 _trash
 build_cache
+.agent
